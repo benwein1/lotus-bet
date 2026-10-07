@@ -150,13 +150,11 @@ export default function SettleUpScreen() {
               <View className="mb-8">
                 <SectionTitle>Suggested payments</SectionTitle>
               {settlement.transactions.length === 0 ? (
-                <View className="rounded-3xl border border-hairline bg-surface">
-                  <EmptyState
-                    icon={<HandshakeIcon size={26} color={colors.textSecondary} />}
-                    title="Everyone's square"
-                    body="No outstanding balances in this group. Resolve a bet and they'll show up here."
-                  />
-                </View>
+                <EmptyState
+                  icon={<HandshakeIcon size={26} color={colors.textSecondary} />}
+                  title="Everyone's square"
+                  body="No outstanding balances in this group. Resolve a bet and they'll show up here."
+                />
               ) : (
                 <View>
                   <Text className="mb-3 px-1 text-sm leading-[18px] text-secondary">

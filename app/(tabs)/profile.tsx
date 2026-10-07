@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeInDown } from '@/components/animated';
 
@@ -11,7 +11,7 @@ import { NetChart } from '@/components/net-chart';
 import { ContentWidth, Screen } from '@/components/screen';
 import { ProfileSkeleton } from '@/components/skeletons';
 import { StatsSheet } from '@/components/stats-sheet';
-import { UnderlineTabs } from '@/components/underline-tabs';
+import { TabPager } from '@/components/tab-pager';
 import {
   Avatar,
   ErrorNotice,
@@ -135,20 +135,17 @@ export default function ProfileScreen() {
   return (
     <Screen>
       <SafeAreaView edges={['top']} className="flex-1">
-        <ScrollView
-          contentContainerStyle={{ paddingBottom: tabInset }}
-          contentContainerClassName="px-gutter pt-2"
-          refreshControl={
-            <RefreshControl
-              refreshing={stats.refreshing}
-              onRefresh={refresh}
-              tintColor={colors.textTertiary}
-            />
-          }
-          showsVerticalScrollIndicator={false}
-        >
-          <ContentWidth>
-            <View className="h-11 flex-row items-center justify-end gap-3 pt-1">
+        <TabPager
+          tabs={TABS}
+          value={tab}
+          onChange={setTab}
+          variant="even"
+          bottomInset={tabInset}
+          refreshing={stats.refreshing}
+          onRefresh={refresh}
+          header={
+            <ContentWidth className="px-gutter pt-2">
+              <View className="h-11 flex-row items-center justify-end gap-3 pt-1">
               <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel="Settings"
@@ -219,13 +216,11 @@ export default function ProfileScreen() {
                 />
               </View>
             </Animated.View>
-
-            <View className="mt-[18px]">
-              <UnderlineTabs tabs={TABS} value={tab} onChange={setTab} variant="even" />
-            </View>
-
-            <View className="mt-4">
-              {tab === 'started' &&
+            </ContentWidth>
+          }
+          renderPage={(key) => (
+            <ContentWidth className="px-gutter pt-4">
+              {key === 'started' &&
                 (mine.loading ? (
                   <ProfileSkeleton />
                 ) : (
@@ -235,10 +230,10 @@ export default function ProfileScreen() {
                   <BetGrid bets={mine.data ?? []} />
                 ))}
 
-              {tab === 'joined' &&
+              {key === 'joined' &&
                 (joined.loading ? <ProfileSkeleton /> : <BetGrid bets={joined.data ?? []} />)}
 
-              {tab === 'settled' && (
+              {key === 'settled' && (
                 <>
                   <PeopleLedger
                     people={owed.data ?? []}
@@ -250,11 +245,9 @@ export default function ProfileScreen() {
                     {history.loading ? (
                       <Loading label="Loading history…" />
                     ) : (history.data ?? []).length === 0 ? (
-                      <View className="rounded-3xl border border-hairline bg-surface px-5 py-6">
-                        <Text className="text-callout leading-5 text-secondary">
-                          Nothing settled yet. Once a bet you joined gets called, it lands here.
-                        </Text>
-                      </View>
+                      <Text className="px-1 text-callout leading-5 text-secondary">
+                        Nothing settled yet. Once a bet you joined gets called, it lands here.
+                      </Text>
                     ) : (
                       <View className="overflow-hidden rounded-3xl border border-hairline bg-surface">
                         {(history.data ?? []).map((entry, i, all) => (
@@ -270,9 +263,9 @@ export default function ProfileScreen() {
                   </View>
                 </>
               )}
-            </View>
-          </ContentWidth>
-        </ScrollView>
+            </ContentWidth>
+          )}
+        />
       </SafeAreaView>
 
       <StatsSheet
@@ -324,11 +317,9 @@ function PeopleLedger({
     return (
       <Animated.View entering={entering} className="mb-7">
         <SectionTitle>Who owes who</SectionTitle>
-        <View className="rounded-3xl border border-hairline bg-surface px-6 py-7">
-          <Text className="text-center text-subhead leading-5 text-secondary">
-            You&apos;re square with everyone. Nothing outstanding in any of your groups.
-          </Text>
-        </View>
+        <Text className="px-1 pt-1 text-subhead leading-5 text-secondary">
+          You&apos;re square with everyone. Nothing outstanding in any of your groups.
+        </Text>
       </Animated.View>
     );
   }

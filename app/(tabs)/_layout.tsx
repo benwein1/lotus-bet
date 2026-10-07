@@ -36,7 +36,19 @@ export default function TabsLayout() {
       }}
     >
       {TABS.map((tab) => (
-        <TopTabs.Screen key={tab.name} name={tab.name} options={{ title: tab.label }} />
+        <TopTabs.Screen
+          key={tab.name}
+          name={tab.name}
+          options={{
+            title: tab.label,
+            // Profile runs its own pager for Started / Joined / Settled, and
+            // two nested horizontal pagers cannot both own the same drag.
+            // The inner one wins there, because a drag over a tab's content
+            // means "the tab beside this one" — the bar is still one tap
+            // away. Feed and Groups keep the navigator's swipe.
+            swipeEnabled: tab.name !== 'profile',
+          }}
+        />
       ))}
     </TopTabs>
   );

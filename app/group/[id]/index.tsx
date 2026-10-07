@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Platform, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeInDown } from '@/components/animated';
 
@@ -33,7 +33,7 @@ import {
   Money,
   PressableScale,
 } from '@/components/ui';
-import { UnderlineTabs } from '@/components/underline-tabs';
+import { TabPager } from '@/components/tab-pager';
 import { useAsync } from '@/hooks/use-async';
 import { useGroupRealtime } from '@/hooks/use-group-realtime';
 import { useTabBarInset } from '@/hooks/use-tab-bar-inset';
@@ -207,21 +207,20 @@ export default function GroupDetailScreen() {
           bar was for — getting back — floats over the content instead. */}
       <Stack.Screen options={{ headerShown: false }} />
       <Screen>
-        <ScrollView
-          contentContainerClassName="px-gutter"
-          // 62 below the safe area, as drawn: ten points clear of the 52pt
-          // topbar that floats above it.
-          contentContainerStyle={{ paddingTop: insets.top + 62, paddingBottom: tabInset }}
-          refreshControl={
-            <RefreshControl
-              refreshing={bets.refreshing}
-              onRefresh={refresh}
-              tintColor={colors.textTertiary}
-            />
-          }
-          showsVerticalScrollIndicator={false}
-        >
-          <ContentWidth>
+        <TabPager
+          tabs={TABS}
+          value={active}
+          onChange={setActive}
+          bottomInset={tabInset}
+          // The back chevron floats over this screen at `insets.top`, 52 tall,
+          // so the tab row has to come to rest below it rather than at zero.
+          stickyTop={insets.top + 52}
+          refreshing={bets.refreshing}
+          onRefresh={refresh}
+          header={
+            // 62 below the safe area, as drawn: ten points clear of the 52pt
+            // topbar that floats above it.
+            <ContentWidth className="px-gutter" style={{ paddingTop: insets.top + 62 }}>
             <Animated.View entering={FadeInDown.duration(motion.duration.base)}>
               <View className="flex-row items-center gap-3 pt-3">
                 {isAdmin ? (
@@ -302,15 +301,13 @@ export default function GroupDetailScreen() {
                 </View>
               )}
             </Animated.View>
+            </ContentWidth>
+          }
+          renderPage={(key) => (
+            <ContentWidth className="px-gutter pt-[14px]">
+              {bets.error && <ErrorNotice message={bets.error} />}
 
-            <View className="mt-[22px]">
-              <UnderlineTabs tabs={TABS} value={active} onChange={setActive} />
-            </View>
-
-            {bets.error && <ErrorNotice message={bets.error} />}
-
-            <View className="mt-[14px]">
-              {active === 'live' && (
+              {key === 'live' && (
                 <>
                   <NewBetRow
                     name={data.name}
@@ -325,13 +322,11 @@ export default function GroupDetailScreen() {
                         <BetCardSkeleton />
                       </>
                     ) : openBets.length === 0 ? (
-                      <View className="rounded-3xl border border-hairline bg-surface">
-                        <EmptyState
-                          icon={<TicketIcon size={26} color={colors.textSecondary} />}
-                          title="Nothing running"
-                          body="Start the first bet — pick a question with exactly two answers."
-                        />
-                      </View>
+                      <EmptyState
+                        icon={<TicketIcon size={26} color={colors.textSecondary} />}
+                        title="Nothing running"
+                        body="Start the first bet — pick a question with exactly two answers."
+                      />
                     ) : (
                       openBets.map((bet) => <GroupBetRow key={bet.id} bet={bet} />)
                     )}
@@ -339,7 +334,7 @@ export default function GroupDetailScreen() {
                 </>
               )}
 
-              {active === 'settled' && (
+              {key === 'settled' && (
                 <>
                   {/* Settling up is the point of the Settled tab, and it used
                       to be reachable only by pressing the balance figure in
@@ -373,13 +368,11 @@ export default function GroupDetailScreen() {
                   </PressableScale>
 
                   {pastBets.length === 0 ? (
-                    <View className="rounded-3xl border border-hairline bg-surface">
-                      <EmptyState
-                        icon={<CheckIcon size={26} color={colors.textSecondary} />}
-                        title="Nothing settled yet"
-                        body="Bets that have been called or cancelled end up here."
-                      />
-                    </View>
+                    <EmptyState
+                      icon={<CheckIcon size={26} color={colors.textSecondary} />}
+                      title="Nothing settled yet"
+                      body="Bets that have been called or cancelled end up here."
+                    />
                   ) : (
                     <>
                       {pastBets.map((bet) => (
@@ -404,7 +397,7 @@ export default function GroupDetailScreen() {
                 </>
               )}
 
-              {active === 'people' && (
+              {key === 'people' && (
                 <>
                   <View className="overflow-hidden rounded-3xl border border-hairline bg-surface px-4">
                     {data.members.map((member, i) => (
@@ -484,7 +477,7 @@ export default function GroupDetailScreen() {
                 </>
               )}
 
-              {active === 'activity' && (
+              {key === 'activity' && (
                 <ActivityList
                   live={openBets}
                   past={pastBets}
@@ -493,9 +486,9 @@ export default function GroupDetailScreen() {
                   }
                 />
               )}
-            </View>
-          </ContentWidth>
-        </ScrollView>
+            </ContentWidth>
+          )}
+        />
 
         <DetailTopBar onBack={() => router.back()} />
         <FloatingTabBar active="groups" onSelect={(t) => router.navigate(t.href)} />
@@ -581,13 +574,11 @@ function ActivityList({
 
   if (events.length === 0) {
     return (
-      <View className="rounded-3xl border border-hairline bg-surface">
-        <EmptyState
-          icon={<HandshakeIcon size={26} color={colors.textSecondary} />}
-          title="Nothing has happened yet"
-          body="Once somebody opens a bet here, it shows up in this list."
-        />
-      </View>
+      <EmptyState
+        icon={<HandshakeIcon size={26} color={colors.textSecondary} />}
+        title="Nothing has happened yet"
+        body="Once somebody opens a bet here, it shows up in this list."
+      />
     );
   }
 
