@@ -6,26 +6,19 @@ import {
   View,
   type RefreshControlProps,
 } from 'react-native';
-import PagerView, {
-  type PageScrollStateChangedNativeEvent,
-  type PagerViewOnPageScrollEventData,
-  type PagerViewOnPageSelectedEvent,
-} from 'react-native-pager-view';
 
 import Animated, {
   useAnimatedScrollHandler,
   useAnimatedStyle,
-  useEvent,
-  useHandler,
   useSharedValue,
   type SharedValue,
 } from '@/components/animated';
+import { Pager } from '@/components/pager';
+import type { PagerHandle } from '@/components/pager-types';
 import { ContentWidth } from '@/components/screen';
 import { UnderlineTabs } from '@/components/underline-tabs';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useColors } from '@/providers/theme-provider';
-
-const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
 
 /**
  * A header, a tab row that sticks, and pages that move with the finger.
@@ -83,7 +76,7 @@ export function TabPager<T extends string>({
   const reduced = useReducedMotion();
   const { height: viewport } = useWindowDimensions();
 
-  const pager = useRef<PagerView>(null);
+  const pager = useRef<PagerHandle>(null);
   const index = Math.max(
     0,
     tabs.findIndex((tab) => tab.key === value)
@@ -94,10 +87,6 @@ export function TabPager<T extends string>({
   // scroll, because a JS callback per frame arrives late and the ramp would
   // visibly trail the content it is describing.
   const progress = useSharedValue(index);
-  const onPagerScroll = usePagerScrollHandler((e) => {
-    'worklet';
-    progress.value = e.position + e.offset;
-  });
 
   // How far the active page has scrolled, and so how far the header has
   // travelled up. One value rather than one per page: the header is a single
@@ -159,8 +148,7 @@ export function TabPager<T extends string>({
       shown.current = next;
       // Motion is neutralised rather than removed: the page still changes, it
       // just stops travelling to get there.
-      if (reduced) pager.current?.setPageWithoutAnimation(next);
-      else pager.current?.setPage(next);
+      pager.current?.goTo(next, !reduced);
       // The pager reports `onPageSelected` for a programmatic move too, but
       // only on arrival. Settling now keeps the label and the ramp from
       // waiting out the animation.
@@ -172,7 +160,7 @@ export function TabPager<T extends string>({
   useEffect(() => {
     if (shown.current === index) return;
     shown.current = index;
-    pager.current?.setPage(index);
+    pager.current?.goTo(index, true);
     active.value = index;
   }, [active, index]);
 
@@ -191,53 +179,50 @@ export function TabPager<T extends string>({
 
   return (
     <View className="flex-1">
-      <AnimatedPagerView
-        ref={pager as never}
+      <Pager
+        ref={pager}
+        initialIndex={index}
+        progress={progress}
         // Until the header has been measured the pages have no top inset, and
         // showing them would mean one frame of content under the header
         // followed by a jump. It is measured on the first layout pass.
         style={{ flex: 1, opacity: topInset ? 1 : 0 }}
-        initialPage={index}
-        onPageScroll={onPagerScroll}
-        onPageSelected={(e: PagerViewOnPageSelectedEvent) => {
-          shown.current = e.nativeEvent.position;
-          settle(e.nativeEvent.position);
+        onSettled={(next) => {
+          shown.current = next;
+          settle(next);
         }}
-        onPageScrollStateChanged={(e: PageScrollStateChangedNativeEvent) => {
-          // The one moment worth levelling on: a gesture has started, but no
-          // neighbour is meaningfully visible yet.
-          if (e.nativeEvent.pageScrollState === 'dragging') levelPages();
-        }}
+        // The one moment worth levelling on: a gesture has started, but no
+        // neighbour is meaningfully visible yet.
+        onGestureStart={levelPages}
       >
         {tabs.map((tab, i) => (
-          <View key={tab.key} collapsable={false} className="flex-1">
-            <Page
-              index={i}
-              active={active}
-              scrollY={scrollY}
-              register={register}
-              topInset={topInset}
-              bottomInset={bottomInset}
-              // Every page must be able to scroll the header away, or the
-              // header pops back down on a tab whose content is short.
-              minHeight={viewport + collapse}
-              refreshControl={
-                onRefresh ? (
-                  <RefreshControl
-                    refreshing={refreshing}
-                    onRefresh={onRefresh}
-                    tintColor={colors.textTertiary}
-                    // Otherwise the spinner comes down behind the header.
-                    progressViewOffset={topInset}
-                  />
-                ) : undefined
-              }
-            >
-              {renderPage(tab.key, i)}
-            </Page>
-          </View>
+          <Page
+            key={tab.key}
+            index={i}
+            active={active}
+            scrollY={scrollY}
+            register={register}
+            topInset={topInset}
+            bottomInset={bottomInset}
+            // Every page must be able to scroll the header away, or the header
+            // pops back down on a tab whose content is short.
+            minHeight={viewport + collapse}
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  tintColor={colors.textTertiary}
+                  // Otherwise the spinner comes down behind the header.
+                  progressViewOffset={topInset}
+                />
+              ) : undefined
+            }
+          >
+            {renderPage(tab.key, i)}
+          </Page>
         ))}
-      </AnimatedPagerView>
+      </Pager>
 
       {/* After the pager in paint order as well as above it in `zIndex`, so it
           sits over the content on every platform. */}
@@ -332,25 +317,4 @@ function Page({
       {children}
     </Animated.ScrollView>
   );
-}
-
-/**
- * The pager's scroll as a Reanimated event handler.
- *
- * `onPageScroll` is a native direct event, so it can be handled on the UI
- * thread the same way a scroll can — which is the difference between a ramp
- * that tracks the finger and one that trails it.
- */
-function usePagerScrollHandler(onPageScroll: (e: PagerViewOnPageScrollEventData) => void) {
-  const handlers = { onPageScroll };
-  const { doDependenciesDiffer } = useHandler(handlers as never);
-
-  return useEvent(
-    (event: PagerViewOnPageScrollEventData & { eventName: string }) => {
-      'worklet';
-      if (event.eventName.endsWith('onPageScroll')) onPageScroll(event);
-    },
-    ['onPageScroll'],
-    doDependenciesDiffer
-  ) as never;
 }
