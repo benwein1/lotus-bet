@@ -8,23 +8,18 @@ import {
   useWindowDimensions,
   type ViewToken,
 } from 'react-native';
-import { AppMark, WordmarkGlow } from '@/components/app-mark';
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeOut,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from '@/components/animated';
+import { AppMark } from '@/components/app-mark';
+import Animated, { FadeIn, FadeInDown, FadeOut } from '@/components/animated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ActivitySheet, type WaitingBet } from '@/components/activity-sheet';
 import { FeedCard } from '@/components/bet-card';
 import { BetCommentsSheet } from '@/components/bet-comments';
 import { NotificationPrimer } from '@/components/notification-primer';
 import { ReportSheet, type ReportTarget } from '@/components/report-sheet';
 import { BetSuggestions } from '@/components/bet-suggestions';
-import { ChevronUpIcon } from '@/components/icons';
+import { LiveRail } from '@/components/live-rail';
+import { BellIcon, ChevronUpIcon } from '@/components/icons';
 import { ContentWidth, Screen } from '@/components/screen';
 import { BetFeedSkeleton } from '@/components/skeletons';
 import { ErrorNotice, PressableScale, tap } from '@/components/ui';
@@ -33,18 +28,18 @@ import { syncDeadlineReminders, toReminderBet } from '@/lib/reminders';
 import { useForegroundRefresh } from '@/hooks/use-foreground-refresh';
 import { useFeedRealtime, type PositionPayload } from '@/hooks/use-group-realtime';
 import { isNewSince, useLastSeen } from '@/hooks/use-last-seen';
-import { countAttention, describeAttention, orderForViewer } from '@/lib/attention';
+import { recentActivity } from '@/lib/activity';
+import { attentionFor, countAttention, describeAttention, orderForViewer } from '@/lib/attention';
+import { livePeople } from '@/lib/live-people';
 import { setAttentionCount } from '@/lib/attention-store';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTabBarInset } from '@/hooks/use-tab-bar-inset';
 import type { BetSide, BetWithPositions } from '@/lib/database.types';
 import {
   fetchFeedBets,
-  fetchFeedComments,
   fetchMyGroups,
   joinBetOption,
   setBetLike,
-  type FeedComment,
 } from '@/lib/queries';
 import { useAuth } from '@/providers/auth-provider';
 import { useColors } from '@/providers/theme-provider';
@@ -53,15 +48,11 @@ import { motion } from '@/theme';
 /** How much of the next card shows under the current one. */
 const SLIVER = 26;
 
-/**
- * The seam between two posts.
- *
- * Small on purpose. The card has its own border and its own 28pt corners
- * again, so the gap no longer has to do the separating by itself — it only
- * has to stop two cards touching. A wide one made the feed read as a list of
- * small cards with air around them rather than as one bet at a time.
- */
-const CARD_GAP = 10;
+/** The list's own top padding, which is where the first card starts. */
+const LIST_TOP = 10;
+
+/** The seam between two posts, as the board spaces them. */
+const CARD_GAP = 12;
 
 /**
  * Held outside the component because `FlatList` treats this as fixed after
@@ -119,6 +110,8 @@ export default function FeedScreen() {
   const [scrolledAway, setScrolledAway] = useState(false);
   /** The bet whose comments are open in the sheet, if any. */
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
+  /** The bell's sheet: what is waiting on you, and what friends just did. */
+  const [activityOpen, setActivityOpen] = useState(false);
   /** What the report/block sheet is pointed at, if anything. */
   const [reporting, setReporting] = useState<ReportTarget | null>(null);
   const [listHeight, setListHeight] = useState<number | null>(null);
@@ -252,21 +245,6 @@ export default function FeedScreen() {
   /** Each card's real height once it has laid out. See `snapOffsets`. */
   const [heights, setHeights] = useState<Map<string, number>>(new Map());
 
-  // One flip at a threshold rather than a value driven every frame: the name
-  // is either there or it is not, and a per-frame handler would run a worklet
-  // on every pixel of every scroll to animate a fade that happens once.
-  // The footers' comments, for the whole page in one read. `useState` rather
-  // than `useAsync` because it follows the feed rather than being asked for:
-  // it refills whenever the list does and never blocks a paint.
-  const [feedComments, setFeedComments] = useState<Map<string, FeedComment[]>>(new Map());
-  const [scrolled, setScrolled] = useState(false);
-  const wordmark = useSharedValue(1);
-  useEffect(() => {
-    const to = scrolled ? 0 : 1;
-    wordmark.value = reduced ? to : withTiming(to, { duration: motion.duration.fast });
-  }, [scrolled, reduced, wordmark]);
-  const wordmarkStyle = useAnimatedStyle(() => ({ opacity: wordmark.value }));
-
   // What is waiting on you, first. See `attention.ts` — this replaces a
   // partition that put every bet you had *already answered* above every bet
   // you had not, which buried the only cards on the screen that needed a
@@ -275,6 +253,48 @@ export default function FeedScreen() {
   const bets = useMemo(
     () => orderForViewer(feed.data ?? [], userId, Date.now()),
     [feed.data, userId]
+  );
+
+  // Who has something running, for the rail at the top. Derived from rows the
+  // feed already holds — the creators and rosters embedded on every bet, plus
+  // the members of the groups it read — so the faces cost no extra request.
+  //
+  // Keyed on `feed.data` rather than on `bets`: the ordering does not change
+  // who is live, and this would otherwise rebuild on every re-sort.
+  const rail = useMemo(
+    () =>
+      livePeople(
+        feed.data ?? [],
+        (groups.data ?? []).flatMap((group) => group.members ?? []),
+        userId,
+        Date.now()
+      ),
+    [feed.data, groups.data, userId]
+  );
+
+  // The bell's two lists. Built only while the sheet is open: the count above
+  // is what the dot needs, and nothing else reads the rows.
+  const waiting = useMemo<WaitingBet[]>(() => {
+    if (!activityOpen) return [];
+    const now = Date.now();
+    return bets.flatMap((bet) => {
+      const kind = attentionFor(bet, userId, now);
+      return kind
+        ? [
+            {
+              id: bet.id,
+              title: bet.title,
+              groupName: bet.group?.name ?? null,
+              closeAt: bet.close_at,
+              kind,
+            },
+          ]
+        : [];
+    });
+  }, [activityOpen, bets, userId]);
+  const recent = useMemo(
+    () => (activityOpen ? recentActivity(bets, userId) : []),
+    [activityOpen, bets, userId]
   );
 
   /** How much of the feed is waiting on this person, and for what. */
@@ -287,25 +307,6 @@ export default function FeedScreen() {
   useEffect(() => {
     setAttentionCount(attention.total);
   }, [attention.total]);
-
-  const betIdsKey = bets.map((bet) => bet.id).join(',');
-  useEffect(() => {
-    const ids = betIdsKey ? betIdsKey.split(',') : [];
-    if (ids.length === 0) {
-      setFeedComments(new Map());
-      return;
-    }
-    let live = true;
-    void fetchFeedComments(ids).then((grouped) => {
-      if (live) setFeedComments(grouped);
-    });
-    return () => {
-      live = false;
-    };
-    // Keyed on the ids themselves, not the array: a like makes a new array
-    // every time and this would otherwise re-read on every heart.
-  }, [betIdsKey]);
-
 
   // Deadline reminders are local notifications, so the phone has to be told
   // what is currently outstanding. The feed already knows: it holds every open
@@ -447,7 +448,7 @@ export default function FeedScreen() {
 
   const snapOffsets = useMemo(() => {
     const offsets: number[] = [];
-    let running = 14; // the list's own paddingTop
+    let running = LIST_TOP;
     for (const bet of bets) {
       offsets.push(running);
       running += (heights.get(bet.id) ?? cardHeight) + CARD_GAP;
@@ -463,11 +464,9 @@ export default function FeedScreen() {
   // never requested.
   const renderCard = useCallback(
     ({ item }: { item: BetWithPositions }) => (
-      // The gap comes from the constant, not from a class, because
-      // `snapToInterval` is `cardHeight + CARD_GAP` and the two must be the
-      // same number. As `mb-4` they were 22 and 16, and a snap interval that
-      // does not match the real row height drifts a few pixels further out of
-      // alignment with every card you scroll past.
+      // The gap comes from the constant, not from a class, because the snap
+      // offsets add the same number. When the two differed, every card you
+      // scrolled past put the next one a few pixels further out.
       <ContentWidth style={{ marginBottom: CARD_GAP }}>
         <FeedCard
           bet={item}
@@ -480,7 +479,6 @@ export default function FeedScreen() {
           busyOptionId={busy?.betId === item.id ? busy.optionId : null}
           onToggleLike={(next) => toggleLike(item.id, next)}
           onOpenComments={() => setCommentsFor(item.id)}
-          comments={feedComments.get(item.id) ?? []}
         />
       </ContentWidth>
     ),
@@ -488,72 +486,60 @@ export default function FeedScreen() {
     // over nothing that is not already listed here, which is the same reason
     // `FeedCard`'s comparator skips its callbacks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [userId, cardHeight, activeId, since, busy, feedComments, onCardLayout]
+    [userId, cardHeight, activeId, since, busy, onCardLayout]
   );
 
   return (
     <Screen>
       <SafeAreaView edges={['top']} className="flex-1">
-        {/* The app's own face, once, at the top of the feed.
-
-            It is the only screen that carries it: the tab bar says which tab
-            you are on, so a title here would be the third thing on screen
-            saying "Feed". The name gives way as soon as you scroll and the
-            mark stays — and the name keeps its box at zero opacity rather than
-            being unmounted, so the mark cannot shift sideways when it goes.
-            Opacity only; nothing re-lays out. */}
-        <View className="h-14 flex-row items-center justify-center gap-[9px] px-gutter">
-          {/* A soft blue bloom behind the name, as drawn. It is the one
-              decorative mark in the app and it belongs to the wordmark, so it
-              fades out with it rather than staying behind a lone glyph. */}
-          <View pointerEvents="none" className="absolute">
-            <Animated.View style={wordmarkStyle}>
-              <WordmarkGlow />
-            </Animated.View>
+        {/* The app's own face, once, on the screen it opens onto — and the
+            bell, which carries a red dot for as long as a bet needs you. */}
+        <ContentWidth className="flex-row items-center justify-between px-5 pt-3">
+          <View className="flex-row items-center gap-2">
+            <AppMark size={26} />
+            <Text className="text-xl font-bold tracking-[-0.44px] text-primary">Betta</Text>
           </View>
-          <AppMark size={24} />
-          <Animated.View style={wordmarkStyle}>
-            <Text className="text-lg font-extrabold tracking-[-0.6px] text-primary">Betta</Text>
-          </Animated.View>
-        </View>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={attentionLine ? `Activity. ${attentionLine}.` : 'Activity'}
+            onPress={() => {
+              tap();
+              setActivityOpen(true);
+            }}
+            scaleTo={0.92}
+            style={{ width: 44, height: 44, marginRight: -8 }}
+            className="items-center justify-center"
+          >
+            <BellIcon size={24} color={colors.text} />
+            {attention.total > 0 && (
+              <View className="absolute right-[9px] top-2 h-[13px] w-[13px] rounded-full border-2 border-canvas bg-negative" />
+            )}
+          </PressableScale>
+        </ContentWidth>
 
-        {/* What the feed is waiting on you for.
+        {/* Who has something running.
 
-            The ordering already floats these to the top, so this row is not
-            navigation — it is the answer to "is there anything for me here",
-            given before you scroll. It disappears the moment you are caught
-            up, which is the point: an empty state you earn reads as done,
-            where a permanent bar reads as nagging.
-
-            Tappable because the row states a fact about the top of the list
-            and the list may not be at the top. 44pt of height, per the touch
-            target minimum. */}
-        {attentionLine && (
+            Fixed above the list rather than handed to it as a header: the
+            feed's snap offsets are a running total that starts at the list's
+            own padding, so a header would put every snap point out by its
+            height. */}
+        {!feed.loading && myGroups.length > 0 && (
           <Animated.View
             entering={reduced ? FadeIn.duration(motion.duration.fast) : FadeInDown.duration(220)}
-            className="px-gutter pb-1"
+            className="pb-1 pt-2"
           >
-            <PressableScale
-              scaleTo={0.99}
-              onPress={() => {
-                tap();
-                listRef.current?.scrollToOffset({ offset: 0, animated: !reduced });
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`${attentionLine}. Go to the top of the feed.`}
-              className="min-h-11 flex-row items-center gap-2.5 rounded-2xl border border-accent-soft bg-accent-soft px-3.5 py-2.5"
-            >
-              <View className="h-1.5 w-1.5 rounded-full bg-accent" />
-              <Text className="flex-1 text-sm font-semibold text-accent" numberOfLines={1}>
-                {attentionLine}
-              </Text>
-              <ChevronUpIcon size={14} color={colors.accent} />
-            </PressableScale>
+            <ContentWidth>
+              <LiveRail
+                people={rail}
+                groupCount={myGroups.length}
+                onlyGroupId={myGroups.length === 1 ? (myGroups[0]?.id ?? null) : null}
+              />
+            </ContentWidth>
           </Animated.View>
         )}
 
         {feed.error && (
-          <View className="px-gutter">
+          <View className="px-4">
             <ErrorNotice message={feed.error} />
           </View>
         )}
@@ -563,11 +549,11 @@ export default function FeedScreen() {
           onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
         >
           {feed.loading ? (
-            <ContentWidth className="px-gutter pt-3.5">
-              <BetFeedSkeleton cardHeight={cardHeight} />
+            <ContentWidth className="pt-2.5">
+              <BetFeedSkeleton />
             </ContentWidth>
           ) : bets.length === 0 ? (
-            <ContentWidth className="flex-1 justify-center px-gutter">
+            <ContentWidth className="flex-1 justify-center px-4">
               {/* An empty feed used to be a sentence and a button to another
                   tab. Somebody with no bets does not need to be told they have
                   no bets — they need one to post. */}
@@ -592,19 +578,8 @@ export default function FeedScreen() {
                 snapToAlignment="start"
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{
-                  paddingTop: 14,
+                  paddingTop: LIST_TOP,
                   paddingBottom: tabInset,
-                  // No horizontal padding. The cards used to be inset 20pt with
-                  // a border and a 28pt radius, which made each one a separate
-                  // object floating on the page. Edge to edge, the screen is
-                  // the only frame and the gap between posts is the only
-                  // separator — which is what makes a column of bets read as
-                  // one stream rather than a stack of cards.
-                }}
-                scrollEventThrottle={64}
-                onScroll={(event) => {
-                  const past = event.nativeEvent.contentOffset.y > 24;
-                  setScrolled((was) => (was === past ? was : past));
                 }}
                 onViewableItemsChanged={onViewableItemsChanged.current}
                 viewabilityConfig={VIEWABILITY}
@@ -624,7 +599,7 @@ export default function FeedScreen() {
                 }
                 renderItem={renderCard}
                 ListFooterComponent={
-                  <ContentWidth className="pb-8 pt-6">
+                  <ContentWidth className="px-4 pb-8 pt-6">
                     {/* The end of the feed is where people leave. Giving it
                         something to do is worth more than a full stop. */}
                     <BetSuggestions
@@ -673,6 +648,13 @@ export default function FeedScreen() {
           )}
         </View>
       </SafeAreaView>
+
+      <ActivitySheet
+        open={activityOpen}
+        waiting={waiting}
+        recent={recent}
+        onClose={() => setActivityOpen(false)}
+      />
 
       {/* One sheet for the whole feed, pointed at whichever bet is open. A
           `FlatList` keeps several cards mounted, so a sheet per card would be

@@ -1,4 +1,5 @@
 import {
+  describeSettlement,
   netBalances,
   personBalances,
   simplifyDebts,
@@ -488,5 +489,26 @@ describe('personBalances across currencies', () => {
     expect(totals).toEqual([
       { userId: DANA, amountAgorot: -700, currency: 'GBP', groupNames: ['The Lads'] },
     ]);
+  });
+});
+
+describe('describeSettlement', () => {
+  it('counts the payments and the people behind them', () => {
+    expect(describeSettlement(8, 3)).toEqual({
+      title: 'Three payments clear everything',
+      body: 'Eight people owe each other in circles. These three cancel the lot.',
+    });
+  });
+
+  it('is singular for one', () => {
+    expect(describeSettlement(2, 1).title).toBe('One payment clears everything');
+  });
+
+  it('says so when there is nothing to pay', () => {
+    expect(describeSettlement(0, 0).title).toBe('Everyone is square');
+  });
+
+  it('falls back to a figure past twelve', () => {
+    expect(describeSettlement(20, 14).title).toBe('14 payments clear everything');
   });
 });

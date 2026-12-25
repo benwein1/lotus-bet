@@ -88,8 +88,9 @@ export function formatMoney(
     Number.isInteger(major) ? major.toFixed(0) : major.toFixed(2)
   }`;
 
-  if (options.sign) return `${negative ? '−' : '+'}${body}`;
-  return negative ? `−${body}` : body;
+  if (negative) return `−${body}`;
+  // Nothing moved in either direction, so there is no direction to print.
+  return options.sign && minorUnits > 0 ? `+${body}` : body;
 }
 
 /**

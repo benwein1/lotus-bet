@@ -31,7 +31,7 @@ import Animated, {
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { formatMoney } from '@/lib/currency';
 import { initials } from '@/lib/format';
-import { useColors, useScheme } from '@/providers/theme-provider';
+import { useColors } from '@/providers/theme-provider';
 import { avatarColors, elevation, motion, tabular } from '@/theme';
 
 /**
@@ -95,6 +95,8 @@ interface PressableScaleProps extends Omit<PressableProps, 'style'> {
   haptic?: boolean;
   /** Grow inside the parent's row or column. See `GROW`. */
   grow?: boolean;
+  /** This control's share of a wrapping row. Lands on the outer box, like `grow`. */
+  basis?: `${number}%`;
   className?: string;
   children?: React.ReactNode;
 }
@@ -110,6 +112,7 @@ export const PressableScale = forwardRef<View, PressableScaleProps>(function Pre
     dim = false,
     haptic = false,
     grow = false,
+    basis,
     style,
     className,
     children,
@@ -149,7 +152,13 @@ export const PressableScale = forwardRef<View, PressableScaleProps>(function Pre
     <AnimatedPressable
       ref={ref as never}
       disabled={disabled}
-      style={grow ? [animated, GROW] : animated}
+      style={
+        grow
+          ? [animated, GROW]
+          : basis
+            ? [animated, { flexGrow: 1, flexBasis: basis, minWidth: 0 }]
+            : animated
+      }
       onPressIn={(e) => {
         // Feedback is never removed under reduced motion — an unresponsive
         // press reads as a broken app. Only the travel goes; the dim stays.
@@ -180,7 +189,7 @@ export const PressableScale = forwardRef<View, PressableScaleProps>(function Pre
  * padding belong there. It is wrong for `flex-1`, which is a statement about
  * this control's place in its PARENT, and the parent sees the outer box.
  *
- * Two call sites need it, so it is a named prop rather than a className the
+ * A handful of call sites need it, so it is a named prop rather than a className the
  * component would have to parse.
  */
 const GROW = { flexGrow: 1, flexBasis: 0, minWidth: 0 } as const;
@@ -331,6 +340,37 @@ export function SectionTitle({
       </Text>
       {action}
     </View>
+  );
+}
+
+/**
+ * The small heading over a card: 13pt bold in the secondary label colour.
+ *
+ * Quieter than `SectionTitle` on purpose. The five screens rebuilt from the
+ * boards stack three or four short cards each, and a Title 3 over every one of
+ * them made the headings the loudest thing on the page.
+ */
+export function SectionLabel({ className = '', ...props }: TextProps & { className?: string }) {
+  return (
+    <Text
+      accessibilityRole="header"
+      className={`mb-2.5 text-sm font-bold text-secondary ${className}`}
+      {...props}
+    />
+  );
+}
+
+/**
+ * A white card of rows. No outline in light, a hairline in dark — see the
+ * `card-edge` token — and `border-t border-divider` rules the rows apart.
+ */
+export function Panel({ className = '', style, ...props }: ViewProps & { className?: string }) {
+  return (
+    <View
+      style={[{ borderRadius: 20 }, style]}
+      className={`overflow-hidden border border-card-edge bg-surface ${className}`}
+      {...props}
+    />
   );
 }
 
@@ -747,9 +787,8 @@ export function Avatar({
   size?: number;
   ring?: boolean;
 }) {
-  const scheme = useScheme();
   const colors = useColors();
-  const { bg, fg } = avatarColors(id ?? name, scheme);
+  const { bg, fg } = avatarColors(id ?? name);
 
   return (
     <View
@@ -782,7 +821,7 @@ export function Avatar({
           accessibilityLabel={name}
         />
       ) : (
-        <Text style={{ fontSize: size * 0.36, color: fg }} className="font-semibold">
+        <Text style={{ fontSize: Math.round(size * 0.35), color: fg }} className="font-bold">
           {initials(name)}
         </Text>
       )}

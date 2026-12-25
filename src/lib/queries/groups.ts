@@ -58,6 +58,17 @@ export async function fetchMyGroups(): Promise<GroupWithMembers[]> {
   return (data ?? []) as unknown as GroupWithMembers[];
 }
 
+/** How many groups you are in, not counting one-on-ones. A count, not a list. */
+export async function fetchMyGroupCount(): Promise<number> {
+  const { count, error } = await supabase
+    .from('groups')
+    .select('id', { count: 'exact', head: true })
+    .neq('kind', 'duel');
+
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 /** Every group including duels — what the Profile ledger needs to name them. */
 export async function fetchAllMyGroups(): Promise<GroupWithMembers[]> {
   const { data, error } = await supabase

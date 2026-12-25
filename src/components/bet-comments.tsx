@@ -130,7 +130,7 @@ export function BetComments({
           onPress={() => inputRef.current?.focus()}
           accessibilityRole="button"
           accessibilityLabel="Be the first to comment"
-          className="items-center gap-2 rounded-3xl border border-hairline bg-surface px-6 py-7"
+          className="items-center gap-2 rounded-[20px] border border-card-edge bg-surface px-6 py-7"
         >
           <CommentIcon size={22} color={colors.textTertiary} />
           <Text className="text-center text-sm text-secondary">

@@ -23,27 +23,25 @@ import { useColors } from '@/providers/theme-provider';
 /**
  * A header, a tab row that sticks, and pages that move with the finger.
  *
- * Profile and group detail were the same screen twice — a header, a row of
- * tabs, and one of N bodies picked by `useState` — so this is one component
- * rather than two implementations of the same gesture.
+ * Group detail's shape: a short header, and four lists that each remember
+ * their own place. Profile has the opposite proportions, a header taller than
+ * most of its pages, and uses `scroll-tabs.tsx` instead.
  *
  * **Three things move independently, and that separation is the point.** The
  * pager moves *horizontally* and nothing else does, so changing tabs cannot
  * drag the header or the tab row sideways. The header moves *vertically*, out
- * of the way as you scroll, because Profile's is some 320px and a screen that
- * spends that permanently has no room left for the grid. The tab row moves
+ * of the way as you scroll, because a screen that spends that permanently has less
+ * room for the list under it. The tab row moves
  * vertically only until it reaches the top, and then stays.
  *
- * The horizontal gesture belongs to the pager, and on Profile that had to be
- * taken off the navigator first: the three root tabs are a pager too, so a
- * drag there used to pull the whole screen toward Groups. See
- * `app/(tabs)/_layout.tsx`.
+ * The header is drawn over the pages rather than inside them, so a drag that
+ * starts on it does not scroll. That is fine at a hundred points and is the
+ * reason a tall header must not use this.
  */
 export function TabPager<T extends string>({
   tabs,
   value,
   onChange,
-  variant = 'ramp',
   header,
   renderPage,
   bottomInset = 0,
@@ -54,7 +52,6 @@ export function TabPager<T extends string>({
   tabs: { key: T; label: string }[];
   value: T;
   onChange: (key: T) => void;
-  variant?: 'ramp' | 'even';
   /** Scrolls away vertically; never moves horizontally. */
   header: React.ReactNode;
   /** One page per tab. Each gets its own vertical scroll. */
@@ -66,7 +63,7 @@ export function TabPager<T extends string>({
    *
    * Group detail floats a `DetailTopBar` over its top at a higher `zIndex`,
    * so a row that collapsed all the way to zero would end up underneath the
-   * back chevron. Profile sits inside a top safe area and reserves nothing.
+   * back chevron.
    */
   stickyTop?: number;
   refreshing?: boolean;
@@ -228,15 +225,11 @@ export function TabPager<T extends string>({
           sits over the content on every platform. */}
       <Animated.View style={headerStyle}>
         <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>{header}</View>
-        {/* The row carries the screen gutter and one gap for both callers.
-            Profile used 18px above it and group detail 22px, which is the
-            kind of drift a shared component exists to end. */}
         <View onLayout={(e) => setTabsHeight(e.nativeEvent.layout.height)} className="pt-[18px]">
           <ContentWidth className="px-gutter">
             <UnderlineTabs
               tabs={tabs}
               value={value}
-              variant={variant}
               progress={progress}
               onChange={(key) => {
                 const next = tabs.findIndex((tab) => tab.key === key);

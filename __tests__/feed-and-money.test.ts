@@ -137,6 +137,7 @@ describe('currency', () => {
 
   it('signs both directions when asked', () => {
     expect(formatMoney(500, 'USD', { sign: true })).toBe('+$5');
+    expect(formatMoney(0, 'USD', { sign: true })).toBe('$0');
     expect(formatMoney(-500, 'USD', { sign: true })).toBe('−$5');
     expect(formatMoney(-500, 'USD')).toBe('−$5');
   });

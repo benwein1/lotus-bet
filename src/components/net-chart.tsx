@@ -2,18 +2,15 @@ import { useMemo } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 
-import { ChevronRightIcon } from '@/components/icons';
-import { PressableScale } from '@/components/ui';
 import { normalise, type ChartSeries } from '@/lib/profile-chart';
 import { useColors } from '@/providers/theme-provider';
 
 /**
  * Your running total, as one line.
  *
- * The whole chart is the button — not a corner of it, not a caption under it.
- * A chart is a big obvious target and people press charts; a 44px "details"
- * link beside one that also looks pressable is two controls where there is
- * one thing to do.
+ * It lives in the stats sheet, one press behind the profile's week-by-week
+ * bars: the bars say how it has been going lately, this says where it all got
+ * to. There is nothing further in, so it is a picture and not a button.
  *
  * It draws from `ChartSeries`, which is a single currency by construction.
  * There is no exchange rate in this app and there must not be one, so a chart
@@ -30,14 +27,13 @@ export function NetChart({
   series,
   width,
   height = 132,
-  onPress,
   label,
 }: {
   series: ChartSeries;
   width: number;
   /** The plot's own height. The month labels sit below it. */
   height?: number;
-  onPress: () => void;
+  /** The line in words, for somebody who cannot see it. */
   label: string;
 }) {
   const colors = useColors();
@@ -47,25 +43,23 @@ export function NetChart({
   const up = series.net >= 0;
   const stroke = up ? colors.positive : colors.negative;
 
-  const at = (index: number) => ({
-    x: (shape[index]?.x ?? 0) * width,
-    y: (shape[index]?.y ?? 0) * height,
+  // The end dot is 18 across and usually sits in the top right corner, so the
+  // plot stops short of both edges or the drawing cuts it in half.
+  const right = width - DOT;
+  const at = (point: { x: number; y: number } | undefined) => ({
+    x: (point?.x ?? 0) * right,
+    y: DOT + (point?.y ?? 0) * (height - DOT),
   });
 
   const line = shape
-    .map((point, i) => `${i === 0 ? 'M' : 'L'}${point.x * width} ${point.y * height}`)
+    .map((point, i) => `${i === 0 ? 'M' : 'L'}${at(point).x} ${at(point).y}`)
     .join(' ');
   // The same line, closed along the floor, so it can be washed.
-  const area = shape.length > 1 ? `${line} L${width} ${height} L0 ${height} Z` : '';
-  const last = at(shape.length - 1);
+  const area = shape.length > 1 ? `${line} L${right} ${height} L0 ${height} Z` : '';
+  const last = at(shape[shape.length - 1]);
 
   return (
-    <PressableScale
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      scaleTo={0.985}
-    >
+    <View accessible accessibilityRole="image" accessibilityLabel={label}>
       <View style={{ height: height + AXIS }} className="justify-center">
         {shape.length === 0 ? (
           <Text className="text-sm text-tertiary">
@@ -105,13 +99,13 @@ export function NetChart({
             />
 
             {/* Where the line got to, which is the figure printed above it. */}
-            <Circle cx={last.x} cy={last.y} r={9} fill={stroke} opacity={0.18} />
+            <Circle cx={last.x} cy={last.y} r={DOT} fill={stroke} opacity={0.18} />
             <Circle cx={last.x} cy={last.y} r={4.5} fill={stroke} />
 
             {ticks.map((tick) => (
               <SvgText
                 key={`${tick.label}-${tick.at}`}
-                x={tick.at * width}
+                x={tick.at * right}
                 y={height + AXIS - 3}
                 fill={colors.textTertiary}
                 fontSize={9}
@@ -126,13 +120,12 @@ export function NetChart({
           </Svg>
         )}
       </View>
-      <View className="mt-1.5 flex-row items-center justify-end gap-1">
-        <Text className="text-xs font-semibold text-accent">All stats</Text>
-        <ChevronRightIcon size={13} color={colors.accent} />
-      </View>
-    </PressableScale>
+    </View>
   );
 }
+
+/** The end dot's halo, as a radius. */
+const DOT = 9;
 
 /** Room under the plot for the month labels. */
 const AXIS = 16;

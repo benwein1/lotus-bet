@@ -16,6 +16,7 @@ import { asCurrency, type Currency } from '../currency';
 import { isMissingFunction } from '../postgrest';
 import { personBalances, type BalanceLine } from '../settlement';
 import { supabase } from '../supabase';
+import { blockedIds } from './account';
 import { withGroupColumnFallback } from './core';
 import { fetchAllMyGroups } from './groups';
 import { BET_SELECT, attachSignedMedia } from './bets';
@@ -120,6 +121,71 @@ export async function fetchMyHistory(userId: string): Promise<HistoryEntry[]> {
   return (data ?? []) as unknown as HistoryEntry[];
 }
 
+/**
+ * When you did something: posted a bet, or took a side on one.
+ *
+ * Only the timestamps, because the day streak is all that reads them. Capped
+ * at the latest few hundred of each, which is months of daily use.
+ */
+export async function fetchMyActivityTimes(userId: string): Promise<string[]> {
+  const [positions, bets] = await Promise.all([
+    supabase
+      .from('bet_positions')
+      .select('joined_at')
+      .eq('user_id', userId)
+      .order('joined_at', { ascending: false })
+      .limit(500),
+    supabase
+      .from('bets')
+      .select('created_at')
+      .eq('creator_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(500),
+  ]);
+
+  if (positions.error) throw new Error(positions.error.message);
+  if (bets.error) throw new Error(bets.error.message);
+  return [
+    ...(positions.data ?? []).map((row) => row.joined_at as string),
+    ...(bets.data ?? []).map((row) => row.created_at as string),
+  ];
+}
+
+/** A bet with only what `attentionFor` reads. */
+export interface UnsettledBet {
+  id: string;
+  creator_id: string;
+  status: BetRow['status'];
+  close_at: string | null;
+  created_at: string;
+  positions: { user_id: string }[];
+}
+
+/**
+ * Every bet that is not over yet, light.
+ *
+ * The feed's own read signs a hundred photos and embeds every option, and
+ * Profile wants two sentences out of it. The block list is applied for the
+ * same reason the feed applies it: a count that includes a bet you cannot see
+ * in the feed sends you looking for something that is not there.
+ */
+export async function fetchUnsettledBets(): Promise<UnsettledBet[]> {
+  const [bets, blocked] = await Promise.all([
+    supabase
+      .from('bets')
+      .select('id, creator_id, status, close_at, created_at, positions:bet_positions(user_id)')
+      .in('status', ['open', 'locked'])
+      .order('created_at', { ascending: false })
+      .limit(100),
+    blockedIds(),
+  ]);
+
+  if (bets.error) throw new Error(bets.error.message);
+  return ((bets.data ?? []) as unknown as UnsettledBet[]).filter(
+    (bet) => !blocked.has(bet.creator_id)
+  );
+}
+
 /** How many of your own bets the Profile grid asks for at a time. */
 export const MY_BETS_PAGE = 30;
 
@@ -190,52 +256,6 @@ export async function fetchBetsIJoined(
   return attachSignedMedia((data ?? []) as unknown as BetWithPositions[]);
 }
 
-/** The last words on a bet, as the feed card's footer prints them. */
-export interface FeedComment {
-  id: string;
-  bet_id: string;
-  user_id: string;
-  body: string;
-  created_at: string;
-  author: { display_name: string; avatar_url: string | null } | null;
-}
-
-/**
- * The newest comments across a page of bets, in one read.
- *
- * The alternative was an embed on `BET_SELECT`, and PostgREST cannot limit an
- * embed per parent — a feed of a hundred bets would come back with every
- * comment on all of them. One flat query ordered newest-first with a hard cap
- * is bounded no matter how loud the groups are; the card takes the last two it
- * was given and the full thread is one tap away either way.
- */
-export async function fetchFeedComments(
-  betIds: string[],
-  cap = 240
-): Promise<Map<string, FeedComment[]>> {
-  const grouped = new Map<string, FeedComment[]>();
-  if (betIds.length === 0) return grouped;
-
-  const { data, error } = await supabase
-    .from('bet_comments')
-    .select('id, bet_id, user_id, body, created_at, author:users(display_name, avatar_url)')
-    .in('bet_id', betIds)
-    .order('created_at', { ascending: false })
-    .limit(cap);
-
-  // A footer that could not load is not worth failing a feed over: the card
-  // renders without it and the thread is still one tap away.
-  if (error) return grouped;
-
-  for (const row of (data ?? []) as unknown as FeedComment[]) {
-    const list = grouped.get(row.bet_id);
-    // Oldest first within a bet, so the card can take the last two.
-    if (list) list.unshift(row);
-    else grouped.set(row.bet_id, [row]);
-  }
-  return grouped;
-}
-
 export async function fetchMyStats(): Promise<MyStatsRow | null> {
   const { data, error } = await supabase.rpc('my_stats');
   if (error) throw new Error(error.message);
@@ -288,6 +308,33 @@ export async function fetchMyTotalsByCurrency(): Promise<CurrencyTotal[]> {
     const lost = Number(row.total_lost_agorot);
     return { currency: asCurrency(row.currency), wonAgorot: won, lostAgorot: lost, netAgorot: won - lost };
   });
+}
+
+/**
+ * Every signed result in one group, newest first.
+ *
+ * What `lib/form.ts` turns into records: a positive row is a win, a negative
+ * one a loss, so a group's whole history of who has been beating whom is this
+ * one read. There is no `wins` column and there must not be one — it would be
+ * a second copy of a number the ledger already answers, and the two would
+ * disagree the first time a bet resolved by a path that forgot to bump it.
+ *
+ * Capped, because a record is about recent form and a tile of five dots cannot
+ * show more. The cap is generous enough that a year of a busy group still fits.
+ *
+ * As private as the bets it comes from: `bet_ledger_entries` is readable only
+ * within your own groups, so this cannot report on a group you are not in.
+ */
+export async function fetchGroupLedger(groupId: string): Promise<BetLedgerEntryRow[]> {
+  const { data, error } = await supabase
+    .from('bet_ledger_entries')
+    .select('id, bet_id, group_id, user_id, amount_agorot, created_at')
+    .eq('group_id', groupId)
+    .order('created_at', { ascending: false })
+    .limit(1000);
+
+  if (error) throw new Error(error.message);
+  return (data ?? []) as BetLedgerEntryRow[];
 }
 
 /** The signed results the resolve-bet function wrote for one bet. */

@@ -41,6 +41,7 @@
  * mean counting one debt once per bet that produced it.
  */
 
+import { numberWord } from './format';
 import { feedBand, type OrderableBet } from './feed-order';
 
 /**
@@ -188,3 +189,79 @@ export function orderForViewer<T extends AttentionBet>(
     return bt - at;
   });
 }
+
+/** One line of "Keeping the week alive", and where pressing it goes. */
+export interface WaitingLine {
+  kind: AttentionKind;
+  text: string;
+  /** The bet, when the line is about exactly one. Null means the feed. */
+  betId: string | null;
+}
+
+/**
+ * What is waiting on this person, as sentences rather than as a list.
+ *
+ * At most two: one for bets to answer and one for bets to call. The profile is
+ * not a second feed, so several bets are one sentence and a way over to it.
+ */
+export function waitingLines(
+  bets: readonly (AttentionBet & { id: string })[],
+  userId: string,
+  now: number = Date.now()
+): WaitingLine[] {
+  const answer = bets
+    .filter((bet) => attentionFor(bet, userId, now) === 'answer')
+    // Soonest first; one with no deadline is never the urgent one.
+    .sort((a, b) => closing(a) - closing(b));
+  const call = bets.filter((bet) => attentionFor(bet, userId, now) === 'call');
+  const lines: WaitingLine[] = [];
+
+  const [first] = answer;
+  if (first) {
+    const left = timeLeft(closing(first) - now);
+    const only = answer.length === 1;
+    const many = `${numberWord(answer.length, { capital: true })} bets are waiting on your side`;
+    lines.push({
+      kind: 'answer',
+      betId: only ? first.id : null,
+      text: only
+        ? left
+          ? `One bet closes in ${left} and you have not picked`
+          : 'One bet is open and you have not picked'
+        : left
+          ? `${many}, and the first closes in ${left}`
+          : many,
+    });
+  }
+
+  const [mine] = call;
+  if (mine) {
+    lines.push({
+      kind: 'call',
+      betId: call.length === 1 ? mine.id : null,
+      text:
+        call.length === 1
+          ? 'One of yours is waiting on you to call it'
+          : `${numberWord(call.length, { capital: true })} of yours are waiting on you to call them`,
+    });
+  }
+
+  return lines;
+}
+
+function closing(bet: AttentionBet): number {
+  const at = bet.close_at ? Date.parse(bet.close_at) : Number.NaN;
+  return Number.isNaN(at) ? Number.POSITIVE_INFINITY : at;
+}
+
+/** "6 hours", in the unit a person would use. Null when there is no deadline. */
+function timeLeft(ms: number): string | null {
+  if (!Number.isFinite(ms)) return null;
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return plural(minutes, 'minute');
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return plural(hours, 'hour');
+  return plural(Math.round(hours / 24), 'day');
+}
+
+const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'}`;

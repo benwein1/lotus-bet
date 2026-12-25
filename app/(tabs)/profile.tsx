@@ -1,68 +1,71 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Text, View, useWindowDimensions } from 'react-native';
+import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeInDown } from '@/components/animated';
 
 import { AvatarPicker } from '@/components/avatar-picker';
 import { BetGrid } from '@/components/bet-grid';
 import { SettingsIcon } from '@/components/icons';
-import { NetChart } from '@/components/net-chart';
 import { ContentWidth, Screen } from '@/components/screen';
-import { ProfileSkeleton } from '@/components/skeletons';
+import { ScrollTabs } from '@/components/scroll-tabs';
+import { SeasonCard, SeasonStats, StreakBanner, WeekAlive } from '@/components/season-header';
+import { BetGridSkeleton, LedgerSkeleton } from '@/components/skeletons';
 import { StatsSheet } from '@/components/stats-sheet';
-import { TabPager } from '@/components/tab-pager';
 import {
   Avatar,
   ErrorNotice,
-  ListGroup,
   Loading,
   Money,
+  Panel,
   PressableScale,
-  SectionTitle,
+  SectionLabel,
+  Skeleton,
 } from '@/components/ui';
 import { useAsync } from '@/hooks/use-async';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTabBarInset } from '@/hooks/use-tab-bar-inset';
-import { formatShortDate } from '@/lib/format';
+import { waitingLines } from '@/lib/attention';
+import { formatShortDate, formatSince } from '@/lib/format';
 import { buildSeries, dominantCurrency } from '@/lib/profile-chart';
 import {
   fetchBetsIJoined,
+  fetchMyActivityTimes,
   fetchMyBets,
+  fetchMyGroupCount,
   fetchMyHistory,
   fetchMyPersonBalances,
   fetchMyStats,
   fetchMyTotalsByCurrency,
+  fetchUnsettledBets,
   type HistoryEntry,
 } from '@/lib/queries';
+import { buildSeason, dayStreak } from '@/lib/season';
 import type { PersonBalance } from '@/lib/database.types';
 import { useAuth } from '@/providers/auth-provider';
 import { useColors } from '@/providers/theme-provider';
 import { motion } from '@/theme';
 
-/** How far the chart stops short of the screen edge. */
-const CHART_BREATH = 6;
-
-type TabKey = 'started' | 'joined' | 'settled';
+type TabKey = 'started' | 'in' | 'ledger';
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'started', label: 'Started' },
-  { key: 'joined', label: 'Joined' },
-  { key: 'settled', label: 'Settled' },
+  { key: 'in', label: 'In on' },
+  { key: 'ledger', label: 'Ledger' },
 ];
 
 /**
- * You.
+ * You: how the last few weeks have gone, what is waiting, and every bet you
+ * have been part of.
  *
- * Who you are, how you are doing, and what you have bet — and nothing about
- * how the app works. Appearance, notifications, blocked people, the legal
- * documents, sign out and delete all moved behind the control at the top
+ * Nothing here is about how the app works. Appearance, notifications, the
+ * legal documents, sign out and delete all sit behind the control at the top
  * right, because a profile is a page you would show someone and a screen with
  * "Delete account" on it is not.
  *
- * The chart is the whole hero: one line, your running total, and pressing it
- * anywhere opens the detail. It is drawn from the same ledger rows the figures
- * beside it are summed from, so the picture and the number cannot disagree.
+ * The header is one long scroll above the tabs, not a fixed block: streak,
+ * weeks, figures, then what needs you. All of it is derived from rows the app
+ * already holds, so none of it can disagree with the ledger underneath.
  */
 export default function ProfileScreen() {
   const { session, profile, updateProfile } = useAuth();
@@ -70,7 +73,6 @@ export default function ProfileScreen() {
   const router = useRouter();
   const reduced = useReducedMotion();
   const tabInset = useTabBarInset();
-  const { width } = useWindowDimensions();
   const userId = session?.user.id ?? '';
 
   const stats = useAsync(fetchMyStats, [userId]);
@@ -79,26 +81,57 @@ export default function ProfileScreen() {
   const owed = useAsync(() => fetchMyPersonBalances(userId), [userId]);
   const mine = useAsync(() => fetchMyBets(userId), [userId]);
   const joined = useAsync(() => fetchBetsIJoined(userId), [userId]);
+  const activity = useAsync(() => fetchMyActivityTimes(userId), [userId]);
+  const unsettled = useAsync(fetchUnsettledBets, [userId]);
+  const groupCount = useAsync(fetchMyGroupCount, [userId]);
 
   const [tab, setTab] = useState<TabKey>('started');
   const [statsOpen, setStatsOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [pulling, setPulling] = useState(false);
 
   const { reload: reloadStats } = stats;
+  const { reload: reloadTotals } = totals;
   const { reload: reloadHistory } = history;
   const { reload: reloadOwed } = owed;
   const { reload: reloadMine } = mine;
   const { reload: reloadJoined } = joined;
+  const { reload: reloadActivity } = activity;
+  const { reload: reloadUnsettled } = unsettled;
+  const { reload: reloadGroupCount } = groupCount;
 
-  const refresh = useCallback(() => {
-    void reloadStats({ silent: true });
-    void reloadHistory({ silent: true });
-    void reloadOwed({ silent: true });
-    void reloadMine({ silent: true });
-    void reloadJoined({ silent: true });
-  }, [reloadStats, reloadHistory, reloadOwed, reloadMine, reloadJoined]);
+  const refreshAll = useCallback(
+    () =>
+      Promise.all(
+        [
+          reloadStats,
+          reloadTotals,
+          reloadHistory,
+          reloadOwed,
+          reloadMine,
+          reloadJoined,
+          reloadActivity,
+          reloadUnsettled,
+          reloadGroupCount,
+        ].map((reload) => reload({ silent: true }))
+      ),
+    [
+      reloadStats,
+      reloadTotals,
+      reloadHistory,
+      reloadOwed,
+      reloadMine,
+      reloadJoined,
+      reloadActivity,
+      reloadUnsettled,
+      reloadGroupCount,
+    ]
+  );
 
-  useFocusEffect(refresh);
+  useFocusEffect(
+    useCallback(() => {
+      void refreshAll();
+    }, [refreshAll])
+  );
 
   const entries = useMemo(
     () =>
@@ -112,6 +145,12 @@ export default function ProfileScreen() {
 
   const currency = useMemo(() => dominantCurrency(entries), [entries]);
   const series = useMemo(() => buildSeries(entries, currency), [entries, currency]);
+  const season = useMemo(() => buildSeason(entries, currency), [entries, currency]);
+  const streak = useMemo(() => dayStreak(activity.data ?? []), [activity.data]);
+  const waiting = useMemo(
+    () => waitingLines(unsettled.data ?? [], userId),
+    [unsettled.data, userId]
+  );
 
   if (!profile) return <Loading label="Loading your profile…" />;
 
@@ -120,147 +159,158 @@ export default function ProfileScreen() {
       ? FadeIn.duration(motion.duration.fast)
       : FadeInDown.delay(delay).duration(motion.duration.base);
 
-  // The chart is drawn edge to edge inside the gutter.
-  /**
-   * The chart runs nearly edge to edge, not inside the page's gutter.
-   *
-   * Everything else on this screen is a line of type that wants a margin to
-   * read against. A chart is a shape, and 20pt of air either side of it is
-   * 40pt of the one thing on the page that gets better with width. It keeps a
-   * 6pt breath so the line never touches the bezel, and the block it sits in
-   * cancels the gutter to get there.
-   */
-  const chartWidth = Math.max(240, Math.min(width, 560) - CHART_BREATH * 2);
+  const since = profile.created_at ? formatSince(profile.created_at) : null;
+  const groups = groupCount.data;
+  const about = [
+    since ? `In Betta since ${since}` : null,
+    groups ? `${groups} ${groups === 1 ? 'group' : 'groups'}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const openStats = () => setStatsOpen(true);
+  // Each block waits for its own read and is left out if that read failed: a
+  // streak of zero because the network dropped is a lie about somebody's week.
+  const failed = history.error ?? activity.error ?? unsettled.error;
 
   return (
     <Screen>
       <SafeAreaView edges={['top']} className="flex-1">
-        <TabPager
+        <ScrollTabs
           tabs={TABS}
           value={tab}
           onChange={setTab}
-          variant="even"
           bottomInset={tabInset}
-          refreshing={stats.refreshing}
-          onRefresh={refresh}
+          refreshing={pulling}
+          onRefresh={() => {
+            setPulling(true);
+            void refreshAll().finally(() => setPulling(false));
+          }}
           header={
-            <ContentWidth className="px-gutter pt-2">
-              <View className="h-11 flex-row items-center justify-end gap-3 pt-1">
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel="Settings"
-                onPress={() => router.push('/settings')}
-                className="h-10 w-10 items-center justify-center rounded-full"
-              >
-                <SettingsIcon size={23} color={colors.textSecondary} />
-              </PressableScale>
-            </View>
+            <ContentWidth className="px-4 pb-[18px] pt-3">
+              <View className="h-10 flex-row items-center justify-between">
+                {/* The handle is the one thing people need *from* you: it is
+                    how somebody challenges you without sharing a group. */}
+                <Text numberOfLines={1} className="shrink text-subhead font-semibold text-secondary">
+                  {profile.username ? `@${profile.username}` : ''}
+                </Text>
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Settings"
+                  onPress={() => router.push('/settings')}
+                  scaleTo={0.92}
+                  style={{ width: 40, height: 40 }}
+                  className="items-center justify-center"
+                >
+                  <SettingsIcon size={22} color={colors.text} />
+                </PressableScale>
+              </View>
 
-            {error && <ErrorNotice message={error} />}
-
-            <Animated.View entering={entering(0)}>
-              <View className="mt-2 flex-row items-center gap-3">
+              <View className="mt-2 flex-row items-center gap-3.5">
                 <AvatarPicker
+                  quiet
                   name={profile.display_name}
                   id={profile.id}
                   uri={profile.avatar_url}
-                  size={44}
+                  size={64}
                   owner={{ kind: 'users', id: profile.id }}
                   onChange={(url) => updateProfile({ avatar_url: url })}
                 />
                 <View className="min-w-0 flex-1">
-                  <Text
-                    numberOfLines={1}
-                    className="text-base font-bold tracking-[-0.2px] text-primary"
-                  >
+                  <Text numberOfLines={1} className="text-[18px] font-bold leading-[23px] text-primary">
                     {profile.display_name}
                   </Text>
-                  {/* The handle is the one thing people need *from* you — it
-                      is how somebody challenges you without sharing a group. */}
-                  {profile.username ? (
-                    <Text numberOfLines={1} className="mt-0.5 text-sm font-semibold text-accent">
-                      @{profile.username}
-                    </Text>
-                  ) : null}
+                  <Text numberOfLines={1} className="mt-[3px] text-sm text-secondary">
+                    {about}
+                  </Text>
                 </View>
               </View>
 
-              <View className="mt-5 flex-row items-baseline gap-2.5">
-                <Money agorot={series.net} currency={series.currency} size="net" sign />
-                {series.recent !== 0 && (
-                  <Text
-                    className={`text-sm ${series.recent > 0 ? 'text-positive' : 'text-negative'}`}
-                  >
-                    {series.recent > 0 ? '+' : '−'}
-                    {Math.abs(series.recent / 100).toFixed(0)} in the last 30 days
-                  </Text>
-                )}
-              </View>
-              {/* Only when an account genuinely plays in more than one. A
-                  currency line on every profile would be noise; without it, an
-                  account with two would read one of them as the whole story. */}
-              {(totals.data ?? []).filter((t) => t.netAgorot !== 0).length > 1 && (
-                <Text className="mt-1 text-xs text-tertiary">
-                  in {series.currency} — see all stats for the rest
-                </Text>
+              {failed && (
+                <View className="mt-4">
+                  <ErrorNotice message={failed} />
+                </View>
               )}
 
-              {/* Out past the gutter. `-mx-gutter` cancels the screen's own
-                  padding, and the breath is added back. */}
-              <View className="-mx-gutter mt-3" style={{ paddingHorizontal: CHART_BREATH }}>
-                <NetChart
-                  series={series}
-                  width={chartWidth}
-                  onPress={() => setStatsOpen(true)}
-                  label="Open your full statistics"
-                />
-              </View>
-            </Animated.View>
+              {activity.data ? (
+                <Animated.View entering={entering(0)}>
+                  <StreakBanner streak={streak} />
+                </Animated.View>
+              ) : activity.loading ? (
+                <View className="mt-4">
+                  <Skeleton height={82} radius={20} />
+                </View>
+              ) : null}
+
+              {history.data ? (
+                <Animated.View entering={entering(40)}>
+                  <SectionLabel className="mt-[22px]">Week by week</SectionLabel>
+                  <SeasonCard season={season} onPress={openStats} />
+                  <SeasonStats season={season} streak={streak} onPress={openStats} />
+                  {/* Only for an account that genuinely plays in more than
+                      one. Without it, two currencies would read as one. */}
+                  {(totals.data ?? []).filter((t) => t.netAgorot !== 0).length > 1 && (
+                    <Text className="mt-2 px-1 text-xs text-secondary">
+                      Counted in {season.currency}. Your other currencies are in the full record.
+                    </Text>
+                  )}
+                </Animated.View>
+              ) : history.loading ? (
+                <View className="mt-14">
+                  <Skeleton height={176} radius={20} />
+                </View>
+              ) : null}
+
+              {unsettled.data ? (
+                <Animated.View entering={entering(80)}>
+                  <WeekAlive
+                    lines={waiting}
+                    onOpenBet={(id) => router.push({ pathname: '/bet/[id]', params: { id } })}
+                    onOpenFeed={() => router.navigate('/')}
+                    onPost={() => router.navigate('/groups')}
+                  />
+                </Animated.View>
+              ) : null}
             </ContentWidth>
           }
           renderPage={(key) => (
-            <ContentWidth className="px-gutter pt-4">
+            <ContentWidth className={key === 'ledger' ? 'px-4 pt-[18px]' : 'px-4 pt-1'}>
               {key === 'started' &&
                 (mine.loading ? (
-                  <ProfileSkeleton />
-                ) : (
+                  <BetGridSkeleton />
+                ) : (mine.data ?? []).length === 0 ? (
                   // Authorship, not participation: a bet you created and never
-                  // took a side on is still yours, and this is the only screen
-                  // that says so.
+                  // took a side on is still yours, and this is where it lives.
+                  <EmptyWall text={mine.error ?? 'Bets you post land here.'} />
+                ) : (
                   <BetGrid bets={mine.data ?? []} />
                 ))}
 
-              {key === 'joined' &&
-                (joined.loading ? <ProfileSkeleton /> : <BetGrid bets={joined.data ?? []} />)}
+              {key === 'in' &&
+                (joined.loading ? (
+                  <BetGridSkeleton />
+                ) : (joined.data ?? []).length === 0 ? (
+                  <EmptyWall text={joined.error ?? 'Take a side on something and it lands here.'} />
+                ) : (
+                  <BetGrid bets={joined.data ?? []} />
+                ))}
 
-              {key === 'settled' && (
+              {key === 'ledger' && (
                 <>
-                  <PeopleLedger
-                    people={owed.data ?? []}
-                    loading={owed.loading}
-                    entering={entering(0)}
-                  />
-                  <View className="mt-7">
-                    <SectionTitle>Bet history</SectionTitle>
-                    {history.loading ? (
-                      <Loading label="Loading history…" />
-                    ) : (history.data ?? []).length === 0 ? (
-                      <Text className="px-1 text-callout leading-5 text-secondary">
-                        Nothing settled yet. Once a bet you joined gets called, it lands here.
-                      </Text>
-                    ) : (
-                      <View className="overflow-hidden rounded-3xl border border-hairline bg-surface">
-                        {(history.data ?? []).map((entry, i, all) => (
-                          <HistoryRow
-                            key={entry.id}
-                            entry={entry}
-                            index={i}
-                            last={i === all.length - 1}
-                          />
-                        ))}
-                      </View>
-                    )}
-                  </View>
+                  <PeopleLedger people={owed.data ?? []} loading={owed.loading} error={owed.error} />
+                  <SectionLabel className="mt-[22px]">Bet history</SectionLabel>
+                  {history.loading ? (
+                    <LedgerSkeleton />
+                  ) : (history.data ?? []).length === 0 ? (
+                    <Text className="text-[14px] leading-5 text-secondary">
+                      Nothing settled yet. Once a bet you joined gets called, it lands here.
+                    </Text>
+                  ) : (
+                    <Panel>
+                      {(history.data ?? []).map((entry, i) => (
+                        <HistoryRow key={entry.id} entry={entry} first={i === 0} />
+                      ))}
+                    </Panel>
+                  )}
                 </>
               )}
             </ContentWidth>
@@ -279,13 +329,20 @@ export default function ProfileScreen() {
   );
 }
 
+/** An empty tab, in the space the first row of squares would take. */
+function EmptyWall({ text }: { text: string }) {
+  return (
+    <View className="h-[120px] items-center justify-center px-6">
+      <Text className="text-center text-[14px] leading-5 text-secondary">{text}</Text>
+    </View>
+  );
+}
+
 /**
- * Who you owe, and who owes you — netted across every group.
+ * Who you owe, and who owes you, netted across every group.
  *
- * Two lists rather than one, because the two directions are read completely
- * differently: what you are owed is news, what you owe is a to-do. Mixing them
- * into one signed column makes you parse a minus sign to find out which is
- * which.
+ * Two lists rather than one signed column, because the two directions are read
+ * differently: what you are owed is news, what you owe is a to-do.
  *
  * The figures are the same ones settle-up would quote, computed by the same
  * `simplifyDebts`. They can move when somebody else settles, because who pays
@@ -295,77 +352,58 @@ export default function ProfileScreen() {
 function PeopleLedger({
   people,
   loading,
-  entering,
+  error,
 }: {
   people: PersonBalance[];
   loading: boolean;
-  entering: ReturnType<typeof FadeInDown.duration> | undefined;
+  error: string | null;
 }) {
-  const owedToYou = people.filter((p) => p.amountAgorot > 0);
-  const youOwe = people.filter((p) => p.amountAgorot < 0);
+  const lists = [
+    { title: 'Owes you', rows: people.filter((person) => person.amountAgorot > 0) },
+    { title: 'You owe', rows: people.filter((person) => person.amountAgorot < 0) },
+  ].filter((list) => list.rows.length > 0);
 
-  if (loading) {
+  if (loading || error || lists.length === 0) {
     return (
-      <View className="mb-7">
-        <SectionTitle>Who owes who</SectionTitle>
-        <Loading label="Working out the balances…" />
-      </View>
-    );
-  }
-
-  if (people.length === 0) {
-    return (
-      <Animated.View entering={entering} className="mb-7">
-        <SectionTitle>Who owes who</SectionTitle>
-        <Text className="px-1 pt-1 text-subhead leading-5 text-secondary">
-          You&apos;re square with everyone. Nothing outstanding in any of your groups.
-        </Text>
-      </Animated.View>
+      <>
+        <SectionLabel>Who owes who</SectionLabel>
+        {loading ? (
+          <LedgerSkeleton />
+        ) : (
+          <Text className="text-[14px] leading-5 text-secondary">
+            {error ?? 'You are square with everyone. Nothing outstanding in any of your groups.'}
+          </Text>
+        )}
+      </>
     );
   }
 
   return (
-    <Animated.View entering={entering} className="mb-7">
-      <SectionTitle>Who owes who</SectionTitle>
-
-      {owedToYou.length > 0 && (
-        <>
-          <Text className="mb-2 px-1 text-sm text-secondary">Owes you</Text>
-          <ListGroup className="mb-4">
-            {owedToYou.map((person, index) => (
+    <>
+      {lists.map((list, i) => (
+        <View key={list.title} className={i === 0 ? '' : 'mt-[22px]'}>
+          <SectionLabel>{list.title}</SectionLabel>
+          <Panel>
+            {list.rows.map((person, index) => (
               <PersonRow
-                key={person.user.id}
+                // One person can appear once per currency.
+                key={`${person.user.id}:${person.currency}`}
                 person={person}
-                last={index === owedToYou.length - 1}
+                first={index === 0}
               />
             ))}
-          </ListGroup>
-        </>
-      )}
-
-      {youOwe.length > 0 && (
-        <>
-          <Text className="mb-2 px-1 text-sm text-secondary">You owe</Text>
-          <ListGroup>
-            {youOwe.map((person, index) => (
-              <PersonRow
-                key={person.user.id}
-                person={person}
-                last={index === youOwe.length - 1}
-              />
-            ))}
-          </ListGroup>
-        </>
-      )}
-    </Animated.View>
+          </Panel>
+        </View>
+      ))}
+    </>
   );
 }
 
-function PersonRow({ person, last }: { person: PersonBalance; last: boolean }) {
+function PersonRow({ person, first }: { person: PersonBalance; first: boolean }) {
   return (
     <View
-      className={`flex-row items-center gap-3 px-4 py-3 ${
-        last ? '' : 'border-b border-hairline'
+      className={`flex-row items-center gap-[11px] px-3.5 py-[11px] ${
+        first ? '' : 'border-t border-divider'
       }`}
     >
       <Avatar
@@ -374,56 +412,43 @@ function PersonRow({ person, last }: { person: PersonBalance; last: boolean }) {
         uri={person.user.avatar_url}
         size={34}
       />
-      <View className="flex-1">
-        <Text numberOfLines={1} className="text-callout font-semibold text-primary">
+      <View className="min-w-0 flex-1">
+        <Text numberOfLines={1} className="text-[14px] font-semibold text-primary">
           {person.user.display_name}
         </Text>
-        <Text numberOfLines={1} className="text-sm text-secondary">
+        <Text numberOfLines={1} className="mt-px text-xs text-secondary">
           {person.groupNames.join(', ')}
         </Text>
       </View>
       <Money
         agorot={Math.abs(person.amountAgorot)}
         currency={person.currency}
+        size="sm"
         tone={person.amountAgorot > 0 ? 'positive' : 'negative'}
       />
     </View>
   );
 }
 
-function HistoryRow({
-  entry,
-  index,
-  last,
-}: {
-  entry: HistoryEntry;
-  index: number;
-  last: boolean;
-}) {
-  const reduced = useReducedMotion();
+function HistoryRow({ entry, first }: { entry: HistoryEntry; first: boolean }) {
   const winningLabel =
     entry.bet.winning_option === 'a' ? entry.bet.option_a_label : entry.bet.option_b_label;
 
   return (
-    <Animated.View
-      entering={
-        reduced
-          ? FadeIn.duration(motion.duration.fast)
-          : FadeInDown.delay(Math.min(index, 6) * motion.stagger).duration(motion.duration.base)
-      }
+    <View
+      className={`flex-row items-center gap-[11px] px-3.5 py-3 ${
+        first ? '' : 'border-t border-divider'
+      }`}
     >
-      <View className="flex-row items-start gap-4 px-4 py-3.5">
-        <View className="flex-1">
-          <Text numberOfLines={2} className="text-subhead text-primary">
-            {entry.bet.title}
-          </Text>
-          <Text numberOfLines={1} className="mt-0.5 text-sm text-secondary">
-            {winningLabel} won in {entry.group.name}, {formatShortDate(entry.created_at)}
-          </Text>
-        </View>
-        <Money agorot={entry.amount_agorot} size="sm" sign />
+      <View className="min-w-0 flex-1">
+        <Text numberOfLines={2} className="text-[14px] font-semibold leading-[19px] text-primary">
+          {entry.bet.title}
+        </Text>
+        <Text numberOfLines={1} className="mt-px text-xs text-secondary">
+          {winningLabel} won in {entry.group.name}, {formatShortDate(entry.created_at)}
+        </Text>
       </View>
-      {!last && <View className="ml-4 h-px bg-hairline" />}
-    </Animated.View>
+      <Money agorot={entry.amount_agorot} currency={entry.group.currency} size="sm" sign />
+    </View>
   );
 }

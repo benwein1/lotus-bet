@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { GroupFace } from '@/components/group-face';
+import { GroupChip } from '@/components/group-cover';
 import { PlusIcon, SparkIcon } from '@/components/icons';
 import { Button, PressableScale, tap } from '@/components/ui';
 import { DEFAULT_CURRENCY, asCurrency, formatMoney } from '@/lib/currency';
@@ -143,7 +143,7 @@ export function BetSuggestions({
                 index === groups.length - 1 ? '' : 'border-b border-hairline'
               }`}
             >
-              <GroupFace avatarUrl={group.avatar_url} size={34} radius={11} />
+              <GroupChip id={group.id} avatarUrl={group.avatar_url} size={34} radius={11} />
               <Text numberOfLines={1} className="flex-1 text-base text-primary">
                 {group.name}
               </Text>

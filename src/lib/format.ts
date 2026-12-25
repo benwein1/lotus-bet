@@ -97,6 +97,79 @@ export function formatRelativeShort(iso: string, now: number = Date.now()): stri
   return formatShortDate(iso, new Date(now));
 }
 
+/**
+ * "today" / "4 days" / "3 weeks" — an age spelled out, for the end of a row
+ * where the date itself is already in the sentence.
+ */
+export function formatAge(iso: string, now: number = Date.now()): string {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return '';
+
+  const days = Math.max(0, Math.floor((now - then) / 86_400_000));
+  if (days === 0) return 'today';
+  if (days === 1) return '1 day';
+  if (days < 7) return `${days} days`;
+  const weeks = Math.floor(days / 7);
+  return weeks === 1 ? '1 week' : `${weeks} weeks`;
+}
+
+/** 1 → "1st", 11 → "11th", 23 → "23rd". */
+export function ordinal(value: number): string {
+  const tens = value % 100;
+  if (tens >= 11 && tens <= 13) return `${value}th`;
+  const suffix = { 1: 'st', 2: 'nd', 3: 'rd' }[value % 10] ?? 'th';
+  return `${value}${suffix}`;
+}
+
+const NUMBER_WORDS = [
+  'zero', 'one', 'two', 'three', 'four', 'five', 'six',
+  'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+];
+
+/**
+ * Small counts as words, for a count that opens a sentence. Past twelve it
+ * goes back to figures: "Seventeen payments clear everything" is slower to
+ * read than "17 payments".
+ */
+export function numberWord(value: number, { capital = false } = {}): string {
+  const word = NUMBER_WORDS[value] ?? String(value);
+  return capital ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+}
+
+/**
+ * When a deadline lands, said the way a person would: "closes Saturday",
+ * "closes today 18:00". A countdown answers "how long have I got", which is
+ * the wrong question three days out — nobody plans around "2d 14h".
+ *
+ * Under a day it does become a countdown, because by then it is the right one.
+ * Null when the bet has no deadline.
+ */
+export function formatCloses(
+  closeAt: string | null,
+  { time = false, now = Date.now() }: { time?: boolean; now?: number } = {}
+): string | null {
+  if (!closeAt) return null;
+  const at = new Date(closeAt);
+  const left = at.getTime() - now;
+  if (Number.isNaN(left)) return null;
+  if (left <= 0) return 'closed';
+
+  const minutes = Math.floor(left / 60_000);
+  if (minutes < 60) return `closes in ${Math.max(1, minutes)}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `closes in ${hours}h`;
+
+  const clock = time
+    ? ` ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
+    : '';
+  // Inside a week the weekday is unambiguous. At exactly seven days it is not:
+  // "closes Saturday", said on a Saturday, could be either one.
+  if (hours < 24 * 6) {
+    return `closes ${at.toLocaleDateString('en-GB', { weekday: 'long' })}${clock}`;
+  }
+  return `closes ${formatShortDate(closeAt, new Date(now))}`;
+}
+
 /** Two-letter monogram for the avatar bubbles. */
 export function initials(displayName: string): string {
   const parts = displayName.trim().split(/\s+/).filter(Boolean);
@@ -121,14 +194,12 @@ export function passwordProblem(password: string): string | null {
   return null;
 }
 
-/**
- * "View all 3 comments", and "View all 1 comment".
- *
- * One string for the visible text and the accessibility label. They were two
- * expressions with the plural spelled out in only one of them, so a thread
- * with a single comment read "View all 1 comment" and announced itself as
- * "View all 1 comments".
- */
-export function viewAllComments(count: number): string {
-  return `View all ${count} ${count === 1 ? 'comment' : 'comments'}`;
+/** "September", or "September 2025" once that is no longer this year. */
+export function formatSince(iso: string, now: number = Date.now()): string | null {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  const month = at.toLocaleDateString('en-GB', { month: 'long' });
+  return at.getFullYear() === new Date(now).getFullYear()
+    ? month
+    : `${month} ${at.getFullYear()}`;
 }

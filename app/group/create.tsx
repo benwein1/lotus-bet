@@ -39,8 +39,8 @@ import { useColors } from '@/providers/theme-provider';
  * an emoji renders differently on every platform, it was the one place in the
  * app that still used them after `icons.tsx` replaced the rest, and it made
  * the group's face a *choice* when the honest answer is that a group either
- * has a photo or it does not. `GroupFace` draws a glyph when there is none,
- * which is the same glyph everywhere and needs nobody to pick it.
+ * has a photo or it does not. `GroupCover` draws one when there is none,
+ * derived from the group's id, so nobody has to pick it.
  *
  * The preview block is not decoration. The photo is optional and people ask
  * what happens without one, so the screen shows both rows rather than

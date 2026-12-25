@@ -1,9 +1,12 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
-import Animated, { useAnimatedScrollHandler } from '@/components/animated';
+import Animated, { runOnJS, useAnimatedScrollHandler } from '@/components/animated';
 
 import type { PagerHandle, PagerProps } from './pager-types';
+
+/** How long the scroll has to hold still before a page counts as arrived. */
+const SETTLE_MS = 90;
 
 /**
  * Pages that move with the finger — the web half.
@@ -30,10 +33,34 @@ export const Pager = forwardRef<PagerHandle, PagerProps>(function Pager(
 
   const pages = Array.isArray(children) ? children : [children];
 
+  // Arrival is worked out from the scroll going quiet on a whole page.
+  // react-native-web accepts `onMomentumScrollEnd` and never calls it, so a
+  // swipe used to move the pages and leave the tab row, and the height of the
+  // page under it, on the tab you had left.
+  const settled = useRef(onSettled);
+  const quiet = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    settled.current = onSettled;
+  }, [onSettled]);
+  useEffect(
+    () => () => {
+      if (quiet.current) clearTimeout(quiet.current);
+    },
+    []
+  );
+  const moved = useCallback((page: number) => {
+    if (quiet.current) clearTimeout(quiet.current);
+    const nearest = Math.round(page);
+    if (Math.abs(page - nearest) > 0.02) return;
+    quiet.current = setTimeout(() => settled.current(nearest), SETTLE_MS);
+  }, []);
+
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
       if (e.layoutMeasurement.width > 0) {
-        progress.value = e.contentOffset.x / e.layoutMeasurement.width;
+        const page = e.contentOffset.x / e.layoutMeasurement.width;
+        progress.value = page;
+        runOnJS(moved)(page);
       }
     },
   });
@@ -61,10 +88,6 @@ export const Pager = forwardRef<PagerHandle, PagerProps>(function Pager(
       scrollEventThrottle={16}
       onScroll={onScroll}
       onScrollBeginDrag={onGestureStart}
-      onMomentumScrollEnd={(e) => {
-        const w = e.nativeEvent.layoutMeasurement.width;
-        if (w > 0) onSettled(Math.round(e.nativeEvent.contentOffset.x / w));
-      }}
       onLayout={(e) => {
         const next = e.nativeEvent.layout.width;
         setWidth(next);

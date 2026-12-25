@@ -27,6 +27,7 @@ export function AvatarPicker({
   onChange,
   onPick,
   disabled = false,
+  quiet = false,
 }: {
   /** Used for the initials and the tint while there is no picture. */
   name: string;
@@ -43,6 +44,11 @@ export function AvatarPicker({
   /** Called with the local file when there is no `owner` yet. */
   onPick?: (media: PickedMedia) => void;
   disabled?: boolean;
+  /**
+   * No caption, and no badge once there is a picture. For Profile, where the
+   * face is a face first and changing it is something you do once.
+   */
+  quiet?: boolean;
 }) {
   const colors = useColors();
   const [busy, setBusy] = useState(false);
@@ -95,17 +101,21 @@ export function AvatarPicker({
         <Avatar name={name} id={id} uri={shown} size={size} />
 
         {/* The badge is what says this is a control and not decoration. */}
-        <View
-          style={{ width: size * 0.32, height: size * 0.32, borderRadius: size * 0.16 }}
-          className="absolute bottom-0 right-0 items-center justify-center border-2 border-canvas bg-accent"
-        >
-          <CameraIcon size={size * 0.17} color={colors.accentInk} />
-        </View>
+        {!(quiet && shown) && (
+          <View
+            style={{ width: size * 0.32, height: size * 0.32, borderRadius: size * 0.16 }}
+            className="absolute bottom-0 right-0 items-center justify-center border-2 border-canvas bg-accent"
+          >
+            <CameraIcon size={size * 0.17} color={colors.accentInk} />
+          </View>
+        )}
       </PressableScale>
 
-      <Text className="mt-2.5 text-sm text-secondary">
-        {busy ? 'Uploading…' : shown ? 'Tap to change' : 'Add a photo'}
-      </Text>
+      {!quiet && (
+        <Text className="mt-2.5 text-sm text-secondary">
+          {busy ? 'Uploading…' : shown ? 'Tap to change' : 'Add a photo'}
+        </Text>
+      )}
 
       {error && <Text className="mt-1 text-center text-sm text-negative">{error}</Text>}
     </View>

@@ -23,6 +23,25 @@ module.exports = {
         surface3: color('surface3'),
         hairline: color('hairline'),
         'hairline-strong': color('hairline-strong'),
+        // The edge of a white card on the page, and the rule between two rows
+        // inside one. In light the card needs no outline — white on warm paper
+        // is already an edge — so `card-edge` is fully transparent there; in
+        // dark the two grounds are nearly the same black and it is a hairline.
+        // A token rather than a `dark:` variant, like everything else here.
+        'card-edge': color('card-edge'),
+        divider: color('divider'),
+
+        // The six grounds a bet or a group with no photo is drawn on. The same
+        // value in both schemes, for the reason `on-media` is: the label on
+        // top of them is white (or `mark-ink`), so the ground cannot move.
+        cover: {
+          blue: color('cover-blue'),
+          deep: color('cover-deep'),
+          green: color('cover-green'),
+          red: color('cover-red'),
+          mint: color('cover-mint'),
+          sand: color('cover-sand'),
+        },
 
         primary: color('text'),
         secondary: color('text-secondary'),
@@ -74,8 +93,17 @@ module.exports = {
          */
         'mark-ink': color('mark-ink'),
 
-        positive: { DEFAULT: color('positive'), soft: color('positive-soft') },
-        negative: { DEFAULT: color('negative'), soft: color('negative-soft') },
+        positive: {
+          DEFAULT: color('positive'),
+          soft: color('positive-soft'),
+          // Between the two: a winning week that was not one of the big ones.
+          muted: color('positive-muted'),
+        },
+        negative: {
+          DEFAULT: color('negative'),
+          soft: color('negative-soft'),
+          muted: color('negative-muted'),
+        },
 
         // The two sides of a bet read as the two directions money can go:
         // green for, red against. `media` is the on-a-photo variant, which is

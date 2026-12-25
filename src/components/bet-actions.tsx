@@ -33,7 +33,6 @@ export function BetActions({
   onMedia = false,
   onPressShare,
   size = 'md',
-  gap = 20,
 }: {
   liked: boolean;
   likeCount: number;
@@ -50,11 +49,6 @@ export function BetActions({
   /** Opens the OS share sheet. Omitted where a bet has no shareable link. */
   onPressShare?: () => void;
   size?: 'sm' | 'md';
-  /**
-   * Space between the three controls. The feed sets them 20 apart and the bet
-   * screen 16, because there the row shares a line with the pot.
-   */
-  gap?: 16 | 20;
 }) {
   const colors = useColors();
   const reduced = useReducedMotion();
@@ -78,8 +72,8 @@ export function BetActions({
   // 22, not 24: the board's glyph. At 24 the row was visibly heavier than
   // the 13pt counts beside it.
   const iconSize = size === 'sm' ? 20 : 22;
-  const label = onMedia ? 'text-on-media-soft' : 'text-secondary';
-  const restingColor = onMedia ? colors.onMediaSoft : colors.textSecondary;
+  const label = onMedia ? 'text-on-media' : 'text-primary';
+  const restingColor = onMedia ? colors.onMedia : colors.text;
 
   async function toggle() {
     const next = !shown;
@@ -105,14 +99,14 @@ export function BetActions({
   }
 
   return (
-    <View className={`flex-row items-center ${gap === 16 ? 'gap-4' : 'gap-5'}`}>
+    <View className="flex-row items-center gap-[18px]">
       <PressableScale
         onPress={() => void toggle()}
         hitSlop={10}
         accessibilityRole="button"
         accessibilityState={{ selected: shown }}
         accessibilityLabel={shown ? 'Unlike this bet' : 'Like this bet'}
-        className="flex-row items-center gap-1.5"
+        className="flex-row items-center gap-1.5 py-1"
       >
         <Animated.View style={heartStyle}>
           <HeartIcon
@@ -122,7 +116,7 @@ export function BetActions({
           />
         </Animated.View>
         {count > 0 ? (
-          <Text style={tabular} className={`text-sm ${shown ? 'text-accent' : label}`}>
+          <Text style={tabular} className={`text-sm font-semibold ${label}`}>
             {count}
           </Text>
         ) : null}
@@ -134,28 +128,28 @@ export function BetActions({
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel={commentCount === 1 ? '1 comment' : `${commentCount} comments`}
-          className="flex-row items-center gap-1.5"
+          className="flex-row items-center gap-1.5 py-1"
         >
           <CommentIcon size={iconSize} color={restingColor} />
           {commentCount > 0 ? (
-            <Text style={tabular} className={`text-sm ${label}`}>
+            <Text style={tabular} className={`text-sm font-semibold ${label}`}>
               {commentCount}
             </Text>
           ) : null}
         </PressableScale>
       )}
 
-      {/* Third and last, after the two that are about *this* group. Sharing
-          points outward, so it reads as the end of the row rather than
-          competing with the heart. No count — there is nothing to count, and a
-          zero next to it would invite one. */}
+      {/* Alone at the far end. The first two are about *this* group; sharing
+          points outward, so it takes the other edge rather than reading as a
+          third count that happens to be missing its number. */}
+      {onPressShare && <View className="flex-1" />}
       {onPressShare && (
         <PressableScale
           onPress={onPressShare}
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel="Share this bet"
-          className="flex-row items-center gap-1.5"
+          className="flex-row items-center gap-1.5 py-1"
         >
           <ShareIcon size={iconSize} color={restingColor} />
         </PressableScale>

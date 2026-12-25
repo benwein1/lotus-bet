@@ -12,7 +12,7 @@ import { PressableScale, selectionTap } from '@/components/ui';
 import { useColors } from '@/providers/theme-provider';
 
 /**
- * A row of tabs with the mark's ramp under the current one.
+ * A row of tabs with a rule under the current one.
  *
  * Underlines rather than a segmented control because there are four of them
  * and one is called "Live Bets": four equal slots give each label about 85px
@@ -20,10 +20,11 @@ import { useColors } from '@/providers/theme-provider';
  * its own width, and the ramp says which is current without a filled pill
  * competing with the content below.
  *
- * **There is no rule under the row.** It used to sit in a `border-b` box,
- * which read as a frame the tabs were buttons inside rather than as labels
- * belonging to the content below them. The ramp alone carries the selection,
- * and the space does the separating.
+ * The two variants are drawn differently as well as laid out differently.
+ * `ramp`, on the group, carries the mark's green-to-blue under a label with no
+ * frame around it. `even`, on the profile, is a plain black rule on a hairline
+ * that runs the width of the row, because what hangs off it is a wall of solid
+ * colour and a coloured underline would read as one more tile.
  */
 export function UnderlineTabs<T extends string>({
   tabs,
@@ -36,10 +37,9 @@ export function UnderlineTabs<T extends string>({
   value: T;
   onChange: (key: T) => void;
   /**
-   * The two differ in *layout only*: `ramp` lets labels keep their own width
-   * and scrolls, because the group has four tabs and one is called "Live
-   * Bets"; `even` divides the width into equal columns, because the profile
-   * has three short words.
+   * `ramp` lets labels keep their own width and scrolls, because the group has
+   * four tabs and one is called "Live Bets"; `even` divides the width into
+   * equal columns, because the profile has three short words.
    */
   variant?: 'ramp' | 'even';
   /**
@@ -121,7 +121,7 @@ export function UnderlineTabs<T extends string>({
   }, [even, index, measured]);
 
   const row = (
-    <View className={`relative flex-row ${even ? '' : 'gap-[22px] pr-6'}`}>
+    <View className={`relative flex-row ${even ? 'border-b border-hairline' : 'gap-[22px] pr-6'}`}>
       {tabs.map((tab, i) => {
         const active = tab.key === value;
         return (
@@ -152,12 +152,14 @@ export function UnderlineTabs<T extends string>({
               selectionTap();
               onChange(tab.key);
             }}
-            className={`min-h-[44px] justify-center pb-[11px] ${even ? 'items-center' : ''}`}
+            className={`justify-center ${even ? 'h-[44px] items-center' : 'min-h-[44px] pb-[11px]'}`}
           >
             <Text
-              className={`text-subhead ${
-                active ? 'font-semibold text-primary' : 'font-medium text-secondary'
-              }`}
+              className={
+                even
+                  ? `text-[14px] ${active ? 'font-bold text-primary' : 'font-semibold text-secondary'}`
+                  : `text-subhead ${active ? 'font-semibold text-primary' : 'font-medium text-secondary'}`
+              }
             >
               {tab.label}
             </Text>
@@ -169,12 +171,16 @@ export function UnderlineTabs<T extends string>({
           one drawn inside whichever tab is current. A per-tab indicator can
           only appear and disappear; this one can be half-way. */}
       <Animated.View style={ramp}>
-        <LinearGradient
-          colors={[colors.markFrom, colors.markTo]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={{ flex: 1 }}
-        />
+        {even ? (
+          <View style={{ flex: 1, backgroundColor: colors.text }} />
+        ) : (
+          <LinearGradient
+            colors={[colors.markFrom, colors.markTo]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={{ flex: 1 }}
+          />
+        )}
       </Animated.View>
     </View>
   );

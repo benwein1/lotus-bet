@@ -153,8 +153,10 @@ function RootNavigator() {
           screen that has already joined you is a caption for the wrong moment. */}
       <Stack.Screen name="join/[token]" options={{ headerShown: false }} />
       <Stack.Screen name="group/[id]/new-bet" options={modalOptions('New bet')} />
-      <Stack.Screen name="group/[id]/settle" options={{ title: 'Settle up' }} />
-      <Stack.Screen name="bet/[id]" options={{ title: '' }} />
+      {/* These two draw their own back button, so the native bar is off from
+          the first frame rather than flashing up while they load. */}
+      <Stack.Screen name="group/[id]/settle" options={{ headerShown: false }} />
+      <Stack.Screen name="bet/[id]" options={{ headerShown: false }} />
       {/* Pushed rather than presented as a sheet: it is a decision with a lot
           to read, and a sheet invites dismissing it by reflex. */}
       {/* Pushed rather than a tab, so it takes the whole screen with no

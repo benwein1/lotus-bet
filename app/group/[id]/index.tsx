@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeInDown } from '@/components/animated';
 
 import { GroupBetRow } from '@/components/group-bet-row';
-import { GroupFace } from '@/components/group-face';
+import { GroupChip } from '@/components/group-cover';
 import {
   CameraIcon,
   ChevronRightIcon,
@@ -35,6 +35,7 @@ import {
 } from '@/components/ui';
 import { TabPager } from '@/components/tab-pager';
 import { useAsync } from '@/hooks/use-async';
+import { useGoBack } from '@/hooks/use-go-back';
 import { useGroupRealtime } from '@/hooks/use-group-realtime';
 import { useTabBarInset } from '@/hooks/use-tab-bar-inset';
 import { inviteUrl, linkTargets, shareInvite } from '@/lib/invites';
@@ -75,6 +76,7 @@ export default function GroupDetailScreen() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const groupId = id ?? '';
   const router = useRouter();
+  const goBack = useGoBack('/(tabs)/groups');
   const { session, profile } = useAuth();
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -235,7 +237,8 @@ export default function GroupDetailScreen() {
                     accessibilityState={{ busy: photoBusy }}
                     className={photoBusy ? 'opacity-60' : ''}
                   >
-                    <GroupFace
+                    <GroupChip
+                      id={data.id}
                       avatarUrl={data.avatar_url}
                       size={56}
                       radius={18}
@@ -245,7 +248,7 @@ export default function GroupDetailScreen() {
                     </View>
                   </PressableScale>
                 ) : (
-                  <GroupFace avatarUrl={data.avatar_url} size={56} radius={18} />
+                  <GroupChip id={data.id} avatarUrl={data.avatar_url} size={56} radius={18} />
                 )}
 
                 <View className="min-w-0 flex-1">
@@ -490,7 +493,7 @@ export default function GroupDetailScreen() {
           )}
         />
 
-        <DetailTopBar onBack={() => router.back()} />
+        <DetailTopBar onBack={goBack} />
         <FloatingTabBar active="groups" onSelect={(t) => router.navigate(t.href)} />
       </Screen>
     </>

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { FadeIn } from '@/components/animated';
 
-import { GroupFace } from '@/components/group-face';
+import { GroupChip } from '@/components/group-cover';
 import { ContentWidth, Screen } from '@/components/screen';
 import { Button, ErrorNotice, Loading } from '@/components/ui';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
@@ -101,7 +101,7 @@ export default function JoinByLinkScreen() {
             </Animated.View>
           ) : group ? (
             <Animated.View entering={reduced ? undefined : FadeIn} className="items-center gap-5">
-              <GroupFace avatarUrl={group.avatar_url ?? null} size={84} radius={26} />
+              <GroupChip id={group.id} avatarUrl={group.avatar_url} size={84} radius={26} />
               <View className="items-center gap-1.5">
                 <Text className="text-center text-2xl font-bold text-primary">
                   You&apos;re in
