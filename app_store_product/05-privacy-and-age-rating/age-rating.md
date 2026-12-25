@@ -18,23 +18,20 @@ App Store Connect → **Age Rating → Edit**. Answer honestly. "Contests" and
 | **User-Generated Content** | **Yes** | Comments, bet titles, display names, photos |
 | **Age Assurance** | **Yes** | The app asks for a date of birth and the database refuses an account under 16 |
 
-That set lands at **12+**.
+**App Store Connect computes the rating from those answers.** This sheet used to
+say 12+, a tier Apple has since replaced: the ratings are now 4+, 9+, **13+, 16+
+and 18+** ([announcement](https://developer.apple.com/news/?id=ks775ehf)). Expect
+questions this table does not list, including Shared Location and Dating and
+Relationships. Both are **No**: neither exists in the app.
 
 **Do not under-declare to chase a lower rating.** Misrepresenting here is its
 own violation, and the User-Generated Content answer in particular is what makes
 the report/block moderation coherent rather than decorative.
 
-## The 16+ minimum and the 12+ rating disagree — on purpose
+## Set it to 16+
 
-The questionnaire rates **content**; the terms set a **contractual minimum**.
-Betta's content rates 12+; the terms require 16, and the database enforces it.
-
-A reviewer may ask about this. The consistent answer: the 16 floor is a product
-and data-protection choice (16 is the GDPR Article 8 ceiling for consent without
-a parent), **not** a claim about content.
-
-**A decision only you can make:** whether to raise the declared rating to 17+ to
-match. Raising it is conservative and costs reach; leaving it at 12+ is
-defensible and accurate about content. Either way nothing in the product
-contradicts itself — the terms, the privacy policy and the sign-up screen all
-say 16.
+The questionnaire rates **content**; the terms set a **contractual minimum** of
+16, and the database enforces it. While the tiers were 12+ and 17+ neither
+matched, so which way to miss was a judgment call. There is a 16+ tier now. If
+the computed rating comes out lower, raise it with the override on the same
+screen, and the listing, the terms and the sign-up screen all say one number.

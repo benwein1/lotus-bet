@@ -192,7 +192,8 @@ src/
                             index.ts so `@/lib/queries` is still the import
   lib/media.ts              picking, uploading and signing bet media
   lib/media-rules.ts        …and its pure half, which is what the tests hold
-  lib/currency.ts           minor units ↔ a string, per group; the picker's list
+  lib/currency.ts           re-export ONLY; the formatter is in _shared, because
+                            `notify` prints money too
   lib/format.ts             countdowns, initials, email — NOT money any more
   lib/feed-order.ts         pure: live above closed, newest first inside each
   lib/bet-cover.ts          pure: which ground a bet gets, which face a group
@@ -237,7 +238,8 @@ supabase/
                             minimum age · invite token search path ·
                             grandfather existing accounts · group currency ·
                             username search · stats by currency (34)
-  functions/_shared/        payout.ts (canonical), push.ts, supabase.ts
+  functions/_shared/        payout.ts, currency.ts (both canonical), push.ts,
+                            supabase.ts
   functions/notify/         the single push fan-out for all three server events
   functions/sweep-media/    scheduled retention for cancelled bets' media
 supabase/seed/              test_members.sql · review_account.sql (the App

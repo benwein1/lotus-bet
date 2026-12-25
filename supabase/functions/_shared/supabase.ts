@@ -7,12 +7,33 @@ export const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
+/**
+ * `fetch`, but patient about a clock that runs slightly ahead.
+ *
+ * A function that has just booted can hold a token stamped a fraction of a
+ * second in the database's future, and PostgREST refuses it with "JWT issued at
+ * future". Seen on the first live call `notify` ever took. An app this quiet
+ * cold-starts often and the client swallows a failed announcement, so without
+ * this the notification is simply never sent and nobody finds out.
+ *
+ * Retrying is safe for writes too: a 401 means the request never ran.
+ */
+const fetchPastClockSkew: typeof fetch = async (input, init) => {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(input, init);
+    if (res.status !== 401 || attempt === 4) return res;
+    if (!(await res.clone().text()).includes('issued at future')) return res;
+    console.warn(`Token is ahead of the database clock, retry ${attempt}`);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+};
+
 /** Service-role client: bypasses RLS, used for the writes only the server may do. */
 export function adminClient(): SupabaseClient {
   return createClient(
     Deno.env.get('SUPABASE_URL')!,
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-    { auth: { persistSession: false } }
+    { auth: { persistSession: false }, global: { fetch: fetchPastClockSkew } }
   );
 }
 
