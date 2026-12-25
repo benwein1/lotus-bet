@@ -58,7 +58,23 @@ jobs:
 
   sql:
     name: migrations, RLS and RPCs
-    runs-on: ubuntu-latest
+    # Pinned, not `ubuntu-latest`, and the pin is the whole point. When the
+    # runner rolled to Ubuntu 26.04 ("resolute") this job stopped being able to
+    # install its own dependency —
+    #
+    #     E: Unable to locate package postgresql-16
+    #
+    # — and failed before running a single line of SQL, on every pull request,
+    # for a reason that had nothing to do with any of them. 24.04 carries
+    # postgresql-16 and is supported to 2029.
+    #
+    # Resist "modernising" this to `ubuntu-latest` with whatever major the
+    # image happens to ship. A harness whose Postgres version drifts with the
+    # runner is a harness that can pass for the wrong reason, which is the
+    # failure mode CLAUDE.md §7 records twice: a stub more forgiving than the
+    # platform asserts the bug is not there. Change the major here on purpose
+    # or not at all.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -77,6 +93,6 @@ jobs:
         env:
           PGBIN: /usr/lib/postgresql/16/bin
         # Applies every migration in order with its pre-fixtures, both seed
-        # scripts, and 42 sections of policy checks — the only thing in the
+        # scripts, and 57 sections of policy checks — the only thing in the
         # repo that exercises the SQL at all.
         run: supabase/test/run.sh

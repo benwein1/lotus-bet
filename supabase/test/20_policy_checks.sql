@@ -1562,6 +1562,16 @@ begin;
    where bet_id = '00000000-0000-4000-9000-0000000000c1'
      and user_id = '00000000-0000-4000-9000-000000000000';
 
+  -- "A side left to join" was asserted as "the reviewer is not on one", which
+  -- stayed true for the whole three months the bet was not joinable at all:
+  -- `enforce_bet_open` refuses a position once close_at has passed, and the
+  -- seeded deadline had. Both halves have to hold, so print both.
+  select 'open bet still inside its window' as check,
+         (close_at > now()) as joinable,
+         close_at
+    from public.bets
+   where id = '00000000-0000-4000-9000-0000000000c1';
+
   \echo '  (e) each group nets to zero, which is the property that matters'
   select 'group nets to zero' as check, sum(b.amount_agorot) as total
     from public.group_balances('00000000-0000-4000-9000-0000000000f1') b;
