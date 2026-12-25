@@ -79,6 +79,18 @@ module.exports = [
     },
   },
   {
+    // The one file that is *allowed* to import reanimated directly, because it
+    // is the module the rule above points everybody else at: it calls
+    // `cssInterop` on Animated.View/Text/ScrollView and re-exports the result.
+    // Told to "import Animated from '@/components/animated' instead", this file
+    // would import itself. Found by running the linter for the first time —
+    // the config had never executed, so its own two errors sat unseen.
+    files: ['src/components/animated.ts'],
+    rules: {
+      'no-restricted-imports': 'off',
+    },
+  },
+  {
     // The canonical payout implementation is Deno-shaped on purpose: no
     // bundler, no `@/` alias, no React Native, and no imports at all. That is
     // what keeps it dependency-free, and it is the code whose output becomes
