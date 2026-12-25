@@ -57,7 +57,9 @@ check in this folder.
 **Photos and video.** `bet_media` rows point at objects in a private bucket, and
 a row without its object renders as a broken image — worse than no media.
 
-**Attach a photo to a bet from a real device before you submit.** It is also the
+**Post a new bet with a photo, as the reviewer, from a real device before you
+submit.** The seeded bets cannot take one: photos are added on the new-bet screen
+and a bet cannot be edited afterwards. It is also the
 only way to see the photo-permission prompt, which a reviewer will trigger.
 
 ## review_account.sql

@@ -51,7 +51,7 @@ until 2 Oct and are the single highest-value check in this folder.
 
 ### `05-privacy-and-age-rating/` — t32, t33
 `privacy-nutrition-label.md` — the App Privacy wizard, screen by screen.
-`age-rating.md` — the age questionnaire, row by row. Lands at 12+.
+`age-rating.md` — the age questionnaire, row by row. Set it to 16+.
 
 ### `06-urls/urls.md` — t09, t31
 The Privacy Policy and Support URLs to paste, plus what was verified about them
@@ -100,10 +100,8 @@ allowed domains. Then ask and I will run both.
 
 ---
 
-## The one judgment call left for you
+## Age rating: 16+
 
-**Whether to raise the declared age rating from 12+ to 17+.** The content rates
-12+ honestly; the terms require 16 and the database enforces it. Raising it is
-conservative and costs reach; leaving it is defensible and accurate.
-`05-privacy-and-age-rating/age-rating.md` lays out both sides. Nothing in the
-product contradicts itself either way.
+This used to ask you to choose between 12+ and 17+. Apple has replaced both with
+13+, 16+ and 18+, so the rating can match the 16+ in the terms exactly. See
+`05-privacy-and-age-rating/age-rating.md`.
