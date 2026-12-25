@@ -276,7 +276,23 @@ from (values
     now() + interval '20 days', now() - interval '3 days'
   )
 ) as b(id, creator, title, description, label_a, label_b, pot, visibility, close_at, created)
-on conflict (id) do nothing;
+-- Re-running this script used to *preserve* a broken demo rather than repair
+-- it. `do nothing` made it safe to re-run and powerless to un-stale: the
+-- deadlines above are relative (`now() + interval '4 days'`), so a demo seeded
+-- in September had three "open" bets whose close_at had passed by December.
+-- `enforce_bet_open` refuses a position after close_at, so the reviewer could
+-- not join a side at all — the central action of the app, dead on the one
+-- account Apple signs into, with every bet reading as an archive. Found on the
+-- live project on 2026-12-25, three months after seeding.
+--
+-- So refreshing close_at *is* the point of re-running this, and APP_STORE.md
+-- §6 tells you to re-run it before submitting. Only rows still `open`: the
+-- locked and resolved bets carry a null close_at that later statements in this
+-- file set deliberately, and reopening them would undo the shapes a reviewer
+-- is meant to see.
+on conflict (id) do update
+   set close_at = excluded.close_at
+ where public.bets.status = 'open';
 
 -- The third option on the "who is late" bet. Two is the minimum, eight the
 -- maximum, and a reviewer should see that the odds bar is a stacked bar with a
@@ -304,10 +320,23 @@ on conflict (bet_id, user_id) do nothing;
 -- The reviewer is deliberately absent from bet c1: an empty side to join is
 -- the first thing worth doing in the app, and an account already on every bet
 -- has nothing to try.
+-- Fed through a SELECT with `where not exists` rather than written as a plain
+-- VALUES list with `on conflict do nothing`, and the difference is not style.
+-- `enforce_bet_open` is a BEFORE INSERT trigger, so it fires *before* Postgres
+-- gets as far as resolving the conflict: offering it a row for a bet that this
+-- script locked or resolved on an earlier run raises
+--
+--     Bet is locked — positions can no longer change
+--
+-- and takes the whole transaction down. `on conflict` cannot save a row a
+-- BEFORE trigger has already refused; the row has to never be offered. That is
+-- what made this script's documented idempotency untrue — caught by applying
+-- it twice in supabase/test/run.sh, which nothing did until 2026-12-25.
 insert into public.bet_positions (bet_id, user_id, side)
-values
+select v.bet_id, v.user_id, v.side
+  from (values
   -- c1, open, reviewer not in it
-  ('00000000-0000-4000-9000-0000000000c1', '00000000-0000-4000-9000-000000000001', 'a'),
+  ('00000000-0000-4000-9000-0000000000c1'::uuid, '00000000-0000-4000-9000-000000000001'::uuid, 'a'),
   ('00000000-0000-4000-9000-0000000000c1', '00000000-0000-4000-9000-000000000003', 'a'),
   ('00000000-0000-4000-9000-0000000000c1', '00000000-0000-4000-9000-000000000002', 'b'),
   ('00000000-0000-4000-9000-0000000000c1', '00000000-0000-4000-9000-000000000004', 'b'),
@@ -327,8 +356,12 @@ values
   ('00000000-0000-4000-9000-0000000000c4', '00000000-0000-4000-9000-000000000004', 'b'),
   -- c5, private
   ('00000000-0000-4000-9000-0000000000c5', '00000000-0000-4000-9000-000000000001', 'a'),
-  ('00000000-0000-4000-9000-0000000000c5', '00000000-0000-4000-9000-000000000002', 'b')
-on conflict (bet_id, user_id) do nothing;
+  ('00000000-0000-4000-9000-0000000000c5'::uuid, '00000000-0000-4000-9000-000000000002'::uuid, 'b')
+) as v(bet_id, user_id, side)
+ where not exists (
+   select 1 from public.bet_positions p
+    where p.bet_id = v.bet_id and p.user_id = v.user_id
+ );
 
 -- The third-option backer, named by option rather than by letter.
 insert into public.bet_positions (bet_id, user_id, option_id)
@@ -420,11 +453,19 @@ values (
 )
 on conflict (id) do nothing;
 
+-- Same shape as the group's positions above, and for the same reason: by the
+-- second run this duel is resolved, and `enforce_bet_open` refuses the row
+-- before `on conflict` is ever consulted.
 insert into public.bet_positions (bet_id, user_id, side)
-values
-  ('00000000-0000-4000-9000-0000000000d1', '00000000-0000-4000-9000-000000000000', 'a'),
-  ('00000000-0000-4000-9000-0000000000d1', '00000000-0000-4000-9000-000000000001', 'b')
-on conflict (bet_id, user_id) do nothing;
+select v.bet_id, v.user_id, v.side
+  from (values
+  ('00000000-0000-4000-9000-0000000000d1'::uuid, '00000000-0000-4000-9000-000000000000'::uuid, 'a'),
+  ('00000000-0000-4000-9000-0000000000d1'::uuid, '00000000-0000-4000-9000-000000000001'::uuid, 'b')
+) as v(bet_id, user_id, side)
+ where not exists (
+   select 1 from public.bet_positions p
+    where p.bet_id = v.bet_id and p.user_id = v.user_id
+ );
 
 update public.bets
    set status = 'resolved',

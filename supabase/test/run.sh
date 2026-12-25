@@ -102,6 +102,16 @@ psql -q -v ON_ERROR_STOP=1 -d betta -f "$ROOT/supabase/seed/test_members.sql" >/
 echo "==> App Review seed"
 psql -q -v ON_ERROR_STOP=1 -d betta -f "$ROOT/supabase/seed/review_account.sql" >/dev/null
 
+# Applied a second time on purpose. The script is documented as idempotent and
+# nothing ever checked that, because running something once proves nothing
+# about running it twice — and "idempotent" has to mean more than "does not
+# error". The re-run is also the repair path: the deadlines it writes are
+# relative, so re-running is how a demo that has aged past its own close_at
+# becomes joinable again. With `on conflict (id) do nothing` it was not, and a
+# reviewer three months after seeding could not join a side.
+echo "==> App Review seed, again (idempotent, and refreshes stale deadlines)"
+psql -q -v ON_ERROR_STOP=1 -d betta -f "$ROOT/supabase/seed/review_account.sql" >/dev/null
+
 echo "==> policy checks"
 psql -d betta -f "$ROOT/supabase/test/20_policy_checks.sql" 2>&1 \
   | grep -v '^SET$\|^BEGIN$\|^COMMIT$\|^ROLLBACK$'
