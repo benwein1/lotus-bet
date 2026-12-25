@@ -7,9 +7,15 @@ current App Store Review Guidelines. Every item is classified:
 - **P1** — strongly recommended before submitting
 - **P2** — can ship later
 
-Reviewed at `dc94dd6` plus this branch. Guidelines checked against
+Guidelines checked against
 [developer.apple.com/app-store/review/guidelines](https://developer.apple.com/app-store/review/guidelines/)
 on 2026-09-14.
+
+**Re-verified at `5f16d88` on 2026-12-25**, against three sources rather than
+against this file: the repository, the live Supabase project, and the deployed
+web build. Every ✅ below was observed, not remembered — where something could
+only be checked by hand or in App Store Connect, it says so instead of claiming
+a state. What that pass closed is in §0; what it could not reach is §9.
 
 ---
 
@@ -28,28 +34,67 @@ closed, so it describes the repository as it stands rather than as it was.
 3. ~~**No EULA**~~ — written, bundled, agreed to at sign-up, version recorded.
 4. ~~**The name**~~ — renamed to **Betta** on 2026-09-19. See §2.1 for what it
    collided with and why that mattered.
-5. ~~**The migrations have not been run**~~ — all 27 are applied to the live
-   project, plus the reviewer seed.
+5. ~~**The migrations have not been run**~~ — **all 36 are applied** to the
+   live project, latest `20261001090000_harden_rpc_authorization`, plus the
+   reviewer seed. Read off `supabase_migrations` on 2026-12-25.
+6. ~~**Nothing is hosted**~~ — the three legal pages are **live and correct**.
+   Fetched 2026-12-25: `/legal/privacy`, `/legal/support` and `/legal/terms`
+   each return 200 with the right title, no surviving `{{placeholder}}`, the
+   real support address, and no external script, stylesheet or image. **But
+   paste the extensionless URLs** — see the warning below.
+7. ~~**Sign in with Apple**~~ — **live**. `auth.identities` holds an `apple`
+   row first seen **2026-10-03**, which is proof the App ID capability, the
+   Supabase provider and the native sheet all work on a real device. This was
+   the guideline 4.8 blocker; it is closed. See §2.2.
+8. ~~**EAS is not set up**~~ — `eas.json` exists with four profiles, and
+   `extra.eas.projectId` is `3eff8fde-c944-4da9-b957-c0973933adbf`. See §4.
+9. ~~**The version is 0.1.0**~~ — `app.json` is `1.0.0`. (`package.json` still
+   says `0.1.0`; nothing in the store reads it, so it is cosmetic.)
+
+### ⚠️ The URL you paste is not the URL in this repo's docs
+
+`…/legal/privacy.html` answers **307** and redirects to `…/legal/privacy`.
+Cloudflare's static-asset handling drops the `.html`, so the extension form is
+a redirect rather than a page. The final page is correct; a browser follows it
+without complaint.
+
+**Paste the extensionless form into App Store Connect:**
+
+```
+https://betta.weinsteinben2.workers.dev/legal/privacy
+https://betta.weinsteinben2.workers.dev/legal/support
+```
+
+`app_store_product/06-urls/urls.md` still documents the `.html` form. Do not
+hand Apple a URL whose first response is a redirect when the direct one is
+one character shorter.
 
 ### Still open, in the order they will bite
 
-1. **Nothing is hosted (P0).** App Store Connect requires a live privacy policy
-   URL and a live support URL. The pages are written and generated
-   (`npm run build:web` emits them into the export), but they have to be
-   *deployed*, and `EXPO_PUBLIC_SUPPORT_EMAIL` has to be a real address. Until
-   both are true the listing cannot be completed.
-2. **Sign in with Apple (P0).** Adding Google sign-in made guideline 4.8 apply,
-   so this went from "not required" to a blocker — see §2.2. It is written and
-   waiting on a Services ID and key from the developer account.
-3. **Custom SMTP (P0).** Supabase's built-in sender is heavily rate-limited and
-   in practice only reaches the project owner, so password reset does not work
-   for a real user — including a reviewer who signs out.
-4. **Demo mode must not ship (P0).** See §7. It has reached a deployable build
-   once already, and grepping the bundle does not find it. Loading the built
-   page and looking for "Skip sign-in" is the only honest check.
-5. **A person has to read the reports (P0).** Guideline 1.2 asks for a timely
-   response and the terms promise 24 hours. The table exists; the habit does
-   not.
+1. **Custom SMTP (P0), and it is now the only one of these that is code-
+   adjacent.** Supabase's built-in sender is heavily rate-limited and in
+   practice only reaches the project owner, so password reset does not work
+   for a real user — **including a reviewer who signs out**. Resend or SendGrid
+   into Supabase → Authentication → Emails. Nothing in this repository or in
+   the database can tell you whether it is done; it is a dashboard setting.
+2. **The review account has no media (P0).** Checked 2026-12-25: all six bets
+   visible to `appreview@betta.local` have **zero attachments and zero proof**.
+   The seed omits media deliberately (§6), so a reviewer never sees the photo,
+   the video or the proof gallery — a third of what the screenshots promise.
+   **Sign in as the reviewer on a device and attach one photo**, which is also
+   the only way to exercise the picker's permission prompt.
+3. **Demo mode must not ship (P0).** See §7. Verified absent from the
+   *deployed web build* on 2026-12-25 — the page renders Google, email and
+   nothing else. That is the same Metro pipeline, so it is good evidence, but
+   **it is not the iOS binary**. Repeat the look on TestFlight.
+4. **A person has to read the reports (P0).** Guideline 1.2 asks for a timely
+   response and the terms promise 24 hours. `reports` holds **0 rows**, so the
+   table works and the habit is untested.
+5. **App Store Connect itself (P0).** Every answer is drafted — §2.5, §2.8,
+   §3.1, §6 — and none of it is entered. That is an afternoon of typing, not
+   engineering.
+6. **Real hardware (P0).** §5's device and functional matrices. Nothing in this
+   repository has ever run on a physical iPhone except the Apple sign-in flow.
 
 **The good news:** the single biggest risk you might have expected — being
 treated as a gambling app — is manageable, and your existing architecture is
@@ -66,7 +111,7 @@ they have already ruled out.
 | **Language** | **English only** | No string extraction, no RTL audit, no Hebrew listing. Amounts stay in shekels, which they already were |
 | **The web build** | **A test surface until the app ships**, and not needed afterwards | `public/robots.txt` keeps it out of search while leaving `/legal/` crawlable. **See the catch below** |
 | **Scope** | **Nothing new in 1.0.** Only what is already built | Everything still open is a fix, a config, or somebody else's account — no features |
-| **Apple account** | **Undecided** — individual or company | Still open, and it is the one that sets the seller name shown publicly. The legal text's "we" follows it |
+| **Apple account** | **In place** — the Apple Developer account exists and the Apple sign-in capability is live on it (§2.2). Whether it is individual or company is whatever was chosen at enrolment | That choice sets the seller name shown publicly, and the legal text's "we" follows it — read `legal-text.json` once against the name on the account |
 
 ### The catch in retiring the web build
 
@@ -105,7 +150,7 @@ dark with the app build.
 | Multi-option bets (2–8) | ✅ | |
 | Join / switch / leave a bet | ✅ | Trigger-enforced while open |
 | Lock / resolve / cancel | ✅ | Creator only; resolution is one transaction |
-| Proof of outcome | ✅ | **Needs its migration run** |
+| Proof of outcome | ✅ | Migration applied; verified 2026-12-25 |
 | Comments and likes | ✅ | Redesigned on this branch |
 | Settlement | ✅ | Client-side simplification, server-side balances |
 | Push notifications | ✅ | Three server events, one switch |
@@ -120,10 +165,10 @@ dark with the app build.
 
 | # | Gap | Pri |
 | --- | --- | --- |
-| 1 | **Account deletion** — missing entirely | **P0** |
-| 2 | **Report / block / moderate** — missing entirely | **P0** |
-| 3 | **Custom SMTP** — password reset only reaches the project owner without it | **P0** |
-| 4 | **Proof-media migration not run** on the live project | **P0** |
+| 1 | ~~Account deletion~~ **FIXED** — in-app, reachable from Profile | ✅ `app/delete-account.tsx` |
+| 2 | ~~Report / block / moderate~~ **FIXED** — all four parts of 1.2 | ✅ §2.4 |
+| 3 | **Custom SMTP** — password reset only reaches the project owner without it. **Still the one open P0 with a technical shape** | **P0** |
+| 4 | ~~Proof-media migration not run~~ **FIXED** — all 36 migrations applied | ✅ verified 2026-12-25 |
 | 5 | ~~Offline behaviour~~ **FIXED** — failures are classified; offline, expired, rate-limited and unavailable each say so | ✅ `errors.ts` |
 | 6 | ~~Media upload orphans objects~~ **FIXED** — a partial failure sweeps what it uploaded | ✅ `discardUploads` |
 | 7 | ~~Signed URLs expire~~ **FIXED** — a screen re-reads when the app returns after being away | ✅ `use-foreground-refresh.ts` |
@@ -182,8 +227,14 @@ keywords.
 they are — they are the evidence for the decision, not references to this app.)*
 
 **Do (P0):**
-- Keep the money disclaimer on the auth, new-bet, settle-up and profile screens.
-  It is load-bearing (CLAUDE.md §1) and it is the first thing a reviewer reads.
+- Keep the money statement **where it now lives: Settings → Money, and the
+  terms.** This bullet used to read "on the auth, new-bet, settle-up and profile
+  screens", which is no longer true and was never a compliance requirement — the
+  owner collapsed five restatements into one on the grounds that a denial
+  repeated five times was the loudest thing the product said about itself
+  (CLAUDE.md §1). The commitment did not change and `__tests__/legal.test.ts`
+  still guards the words. **Do not scatter it back through the screens**, and do
+  not read the earlier wording here as an instruction to.
 - Say "keeps score" and "who owes whom", never "place a bet", "odds", "stake"
   or "payout", in the App Store description, subtitle and keywords.
 - Put the disclaimer in the **App Store description itself**, not just in-app.
@@ -210,31 +261,47 @@ one that opens as an imperative aimed at the user — so a suggestion added next
 year cannot quietly reintroduce the problem. The rule is written at the top of
 `suggestions.ts` where somebody adding one will read it.
 
-### 2.2 Sign in with Apple — **required, P0**
+### 2.2 Sign in with Apple — **done**
 
-This section used to say "not required", with the caveat that *"if you later
-add Google sign-in, it becomes required immediately."* Google sign-in was added
-on 2026-09-18, so that caveat has fired and this is now a blocker.
+This section has been a blocker twice and is now closed. It first said "not
+required", with the caveat that *"if you later add Google sign-in, it becomes
+required immediately."* Google sign-in was added on 2026-09-18, the caveat
+fired, and it became a P0.
 
 Guideline 4.8 applies the moment an app offers a third-party login as a primary
 sign-in. It then requires a second option that limits data collection to name
 and email and does not track — Sign in with Apple is what satisfies it. Google
 alone is a rejection.
 
-The code is done: `SocialAuthButtons` renders both providers as one list and has
-no prop to show only Google, precisely so this cannot regress. Apple on iOS is a
-native sheet returning a signed identity token (no browser, no redirect); see
-CLAUDE.md §6 for the nonce trap and the once-only name.
+**It works, and the proof is a row rather than a screenshot.** `auth.identities`
+holds an `apple` identity first seen **2026-10-03 12:22 UTC** (14 `google`, 10
+`email`, 2 legacy `phone` alongside it). An Apple identity cannot exist unless
+the App ID capability is ticked, the Supabase provider is enabled with the
+bundle id as its client id, and somebody completed the native sheet on a real
+iPhone. All three, in one row.
 
-What is missing is **account configuration, not code**: a Services ID and a Sign
-in with Apple key from the developer account, plugged into Supabase. Until then
-the Apple button is hidden on iOS by `isAvailableAsync` and the app would ship
-Google alone — which is the rejection case.
+That also closes the one flow nothing in the repository could exercise: Apple's
+button is iOS-only — `isAvailableAsync` gates it, and Apple's *web* OAuth flow
+needs a Services ID and key this project does not have — so the design loop on
+the web cannot see it. The live web build confirms the gate still behaves:
+loaded on 2026-12-25 it renders "Continue with Google" and no Apple button,
+which is correct on that platform and not a regression.
 
-### 2.3 Account deletion — **P0**
+The code never needed changing: `SocialAuthButtons` renders both providers as
+one list and has no prop to show only Google, precisely so this cannot regress.
+See CLAUDE.md §6 for the two-value nonce and the once-only name.
+
+**What to keep true:** if the Apple provider is ever switched off in Supabase
+while Google stays on, the app is back in the rejection case with no code
+change and nothing on screen to say so.
+
+### 2.3 Account deletion — **done**
 
 Guideline 5.1.1(v), quoted in §0. Required, in-app, discoverable, not
-"email us to delete".
+"email us to delete". Built: `app/delete-account.tsx` over
+`…_account_deletion.sql`, reachable from Profile. The design below is what
+shipped, and it is worth keeping in mind if anyone ever proposes a hard
+delete.
 
 **The product decision first:** a user's rows are load-bearing for other people.
 Deleting a participant's `bet_ledger_entries` would unbalance a settled ledger
@@ -250,16 +317,18 @@ for everyone else in the group. The defensible design is a **soft delete**:
 Tell the user what is kept and why, on the confirmation screen. Apple accepts
 this; what it does not accept is no path at all.
 
-### 2.4 User-generated content — **P0**
+### 2.4 User-generated content — **built, minus the habit**
 
-Guideline 1.2 requires four things. All four are built:
+Guideline 1.2 requires four things. All four are built; the fifth row of the
+table — a person who reads what gets reported — is the part that is not code and
+is still open (§8, item 19).
 
 | Required | State | Where |
 | --- | --- | --- |
 | Filter objectionable material | ✅ | `content-rules.ts`, applied to bet titles, descriptions, option labels, comments and display names — and applied **above** the demo short-circuit, so demo is never more permissive than production |
 | Report offensive content | ✅ | Press and hold a comment or a bet → `report-sheet.tsx` → `report_content` RPC. The reported user is resolved server-side; an invisible target is refused with the same error as a nonexistent one, so it is not an oracle for private bets |
 | Block abusive users | ✅ | `user_blocks`, enforced in the policy on `bet_comments` rather than in the client. Mutual, and the blocked party is not told |
-| Published contact info | ⚠️ | Built — Profile → About → Support, plus the generated `/legal/support.html`. **Set `EXPO_PUBLIC_SUPPORT_EMAIL` before you build**, or the app ships with no contact row at all |
+| Published contact info | ✅ | Profile → About → Support, plus the live `/legal/support` page. `EXPO_PUBLIC_SUPPORT_EMAIL` is set in **every** `eas.json` profile and the deployed page was fetched on 2026-12-25 with the real address substituted. Keep it set — unset, the app ships with no contact row at all |
 
 The **EULA** with its no-tolerance clause is `legal-text.json`, rendered at
 `app/legal/terms.tsx` and agreed to on the sign-up screen, with the version
@@ -303,7 +372,7 @@ tracker anywhere in `package.json`. So:
 **Privacy policy (P0)** — required, must be a live URL in App Store Connect,
 and must cover what the table above says. It is written:
 `legal-text.json` → `app/legal/privacy.tsx` in the app, and
-`<origin>/legal/privacy.html` on the web, generated by `npm run legal` as part
+`<origin>/legal/privacy` on the web, generated by `npm run legal` as part
 of `npm run build:web`. Deploy the web build and the URL exists.
 
 #### The answer sheet
@@ -443,14 +512,14 @@ it before you rely on the liability and warranty clauses.
 
 | Item | Requirement | Pri |
 | --- | --- | --- |
-| **App name** | 30 chars. **Rename strongly recommended** — see §2.1 | P0 |
+| **App name** | ✅ **Betta**, renamed 2026-09-19 away from a name that collided with live casino brands — see §2.1. 30-char limit, well inside it | P0 |
 | **Subtitle** | 30 chars. Lead with friends and score, not betting. e.g. "Settle it with your friends" | P0 |
 | **Description** | Open with what it is and what it is not. Put the no-money line in the first paragraph | P0 |
 | **Keywords** | 100 chars. **Avoid** casino, gambling, betting odds, sportsbook, wager. **Use** friends, group, challenge, scoreboard, settle, dare, prediction | P0 |
-| **Screenshots** | 6.9" and 6.5" required; 5.5" if supporting older devices. iPad not needed (`supportsTablet: false`) | P0 |
-| **App icon** | 1024×1024, no alpha, no rounded corners. `scripts/build-icons.mjs` already renders every size from `assets/logo/mark.svg`. **The artwork still illustrates the old name** — it was drawn as a lotus/fanned-cards shape for *Lotus Bet* and means nothing under *Betta*. The recolour changed the paint, not that fact. Shipping it is a choice, not a blocker | P0 |
-| **Privacy policy URL** | Required, live. Written and generated — `<origin>/legal/privacy.html`, produced by `npm run build:web`. You still have to deploy it somewhere | P0 |
-| **Support URL** | Required, live — `<origin>/legal/support.html`, same build. Set `EXPO_PUBLIC_SUPPORT_EMAIL` first or it prints a placeholder | P0 |
+| **Screenshots** | **Rendered — 26 PNGs in `app_store_product/01-screenshots/`**, light and dark, at 1290×2796 and 1242×2688, demo badge suppressed. Dimensions verified 2026-12-25. iPad not needed (`supportsTablet: false`). **Confirm in App Store Connect which slot it wants each set in** — the required sizes are Apple's to change and this file is not the place to assert them | P0 |
+| **App icon** | ✅ **Ready to upload** — `app_store_product/02-app-icon/icon-1024.png`, re-verified 2026-12-25 as 1024×1024, PNG colour type 2, **no alpha channel**. **The artwork still illustrates the old name** — drawn as a lotus/fanned-cards shape for *Lotus Bet*, it means nothing under *Betta*, and the recolour changed the paint rather than that fact. Shipping it is a choice, not a blocker | P0 |
+| **Privacy policy URL** | ✅ **Live** — `https://betta.weinsteinben2.workers.dev/legal/privacy`, 200 on 2026-12-25. **Not the `.html` form**, which 307s to this one | P0 |
+| **Support URL** | ✅ **Live** — `https://betta.weinsteinben2.workers.dev/legal/support`, 200, real address substituted. Same `.html` caveat | P0 |
 | **Marketing URL** | Optional | P2 |
 | **Promotional text** | 170 chars, editable without review — good for "new this week" | P2 |
 
@@ -548,7 +617,7 @@ costs you your place in it.
 | Setting | Value | Verdict |
 | --- | --- | --- |
 | `name` | "Betta" | See §2.1 |
-| `version` | `0.1.0` | Bump to `1.0.0` for release — **P0** |
+| `version` | `1.0.0` | ✅ Release version set |
 | `ios.bundleIdentifier` | `app.betta.mobile` | Fine; must match App Store Connect. Changing it later means a new app |
 | `ios.supportsTablet` | `false` | Fine — no iPad screenshots needed |
 | `ITSAppUsesNonExemptEncryption` | `false` | **Correct and valuable** — pre-answers export compliance, see §4.2 |
@@ -557,19 +626,31 @@ costs you your place in it.
 | `newArchEnabled` | `true` | Fine on SDK 57 |
 | Splash | configured light + dark | ✅ |
 | Permission strings | photos, camera, microphone — all present and human | ✅ **Reviewers read these** |
-| `extra.eas` | `{}` — **empty** | **P0**: no EAS project id |
-| `eas.json` | **absent** | **P0** |
+| `extra.eas.projectId` | `3eff8fde-c944-4da9-b957-c0973933adbf` | ✅ Set. **Push notifications are silently dead without it** — no error, nothing on screen — which is why it was a P0 |
+| `usesAppleSignIn` | `true` | ✅ With the `expo-apple-authentication` plugin; §2.2 |
+| `updates.url` / `runtimeVersion` | EAS Update, `appVersion` policy | Fine |
+| `eas.json` | **present**, four profiles | ✅ See below |
 
-### Missing (P0)
+### Build configuration — **done**
 
-- **`eas.json`** with `development`, `preview` and `production` profiles.
-- **EAS project id** (`eas init`), which also fills `EXPO_PUBLIC_EAS_PROJECT_ID`
-  — currently blank in `.env.example`, and **push tokens do not work without
-  it** on a dev build.
-- **Build number** strategy. Use `autoIncrement` in `eas.json` so every upload
-  gets a distinct build; App Store Connect rejects duplicates.
-- **Signing**: let EAS manage certificates and provisioning unless you have a
-  reason not to.
+`eas.json` carries `development`, `device`, `preview` and `production`, all
+extending one `base` profile that holds the four public environment variables.
+Three properties of it are load-bearing:
+
+- **The env lives on `base`, not on `production` alone.** A preview build that
+  pointed at nothing was how a "works on my machine" bug used to get made.
+- **`production` has `autoIncrement: true`.** App Store Connect rejects a
+  duplicate build number, and that is a 30-minute round trip to discover.
+- **`EXPO_PUBLIC_ENABLE_DEMO` is absent from every profile**, which is what
+  keeps the "Skip sign-in" button out of the shipped app (§7).
+
+### Still to do here (P0)
+
+- **Signing**: let EAS create the distribution certificate and provisioning
+  profile when it offers. That is the normal path and nothing here needs it
+  done differently.
+- **Confirm `ITSAppUsesNonExemptEncryption` survived** any `app.json` edit
+  before you build — §4.2.
 
 ### 4.2 Export compliance
 
@@ -578,18 +659,23 @@ questionnaire. That is the right answer here: the app uses HTTPS and the
 platform's own crypto, and implements none of its own. Keep it. **P0 — verify
 it survives any `app.json` edit.**
 
-### 4.3 Environment variables
+### 4.3 Environment variables — **set**
 
-Production build must have:
+All four are in `eas.json` on the `base` profile, which every other profile
+extends, so a preview build points at the same backend a production build does:
 
 ```
-EXPO_PUBLIC_SUPABASE_URL=<prod>
-EXPO_PUBLIC_SUPABASE_ANON_KEY=<prod publishable key>
-EXPO_PUBLIC_WEB_ORIGIN=https://<your domain>
-EXPO_PUBLIC_EAS_PROJECT_ID=<from eas init>
+EXPO_PUBLIC_SUPABASE_URL        https://ckuyggihxeedkovswjhj.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY   sb_publishable_…
+EXPO_PUBLIC_WEB_ORIGIN          https://betta.weinsteinben2.workers.dev
+EXPO_PUBLIC_SUPPORT_EMAIL       a real address
 ```
 
-and must **not** have `EXPO_PUBLIC_ENABLE_DEMO`. See §7.
+and **no profile has `EXPO_PUBLIC_ENABLE_DEMO`**. See §7.
+
+The EAS project id is not an environment variable here — it is
+`extra.eas.projectId` in `app.json`, which is where `expo-notifications` reads
+it from.
 
 ### 4.4 Crash reporting and analytics
 
@@ -616,6 +702,11 @@ supabase/test/run.sh               # migrations + RLS + RPCs + both seeds, on th
 npx expo export --platform ios --output-dir /tmp/export-check
 ```
 
+**Last run here on 2026-12-25:** `npm run typecheck` clean, **486 tests in 23
+suites passing**, in about two seconds. `supabase/test/run.sh` was not run in
+that pass — it needs a local PostgreSQL 16 — but CI runs it on every pull
+request and the last run on `main` was green.
+
 **Two environment variables must be set on the production build**, and nothing
 in the code can check them for you because they only exist at build time:
 
@@ -624,10 +715,10 @@ EXPO_PUBLIC_SUPPORT_EMAIL=<a real address somebody reads>
 EXPO_PUBLIC_LEGAL_ORIGIN=<where the web build is deployed>   # or EXPO_PUBLIC_WEB_ORIGIN
 ```
 
-Both are listed in `eas.json` under the production profile with placeholder
-values, so they are visible in the file you have to edit anyway. Unset, the
-app is not broken — it simply renders no contact row, which is the one thing
-guideline 1.2 asks for. `npm run legal` prints a warning when it generates the
+Both are set, with real values, on `eas.json`'s `base` profile — so they are
+visible in the file you have to edit anyway, and a preview build has them too.
+Unset, the app is not broken — it simply renders no contact row, which is the
+one thing guideline 1.2 asks for. `npm run legal` prints a warning when it generates the
 pages with a placeholder address; that warning is the check.
 
 **Note:** `eslint.config.js` now exists, so `expo lint` finds a config instead
@@ -704,6 +795,13 @@ Reviewers reject what they do not understand. Give them this:
 private groups is otherwise an empty screen to a reviewer, and "we couldn't
 evaluate it" is a rejection.
 
+**It exists and it works.** `appreview@betta.local` is confirmed, has a
+password, is age-verified, carries a terms version, and **signed in on
+2026-12-25 at 09:45 UTC** — so the credentials in
+`app_store_product/04-app-review/review-notes.md` are the credentials that
+work. Four friend accounts sit alongside it. The reviewer sees two groups and
+six bets: three open (one with a side still free), one locked, two resolved.
+
 ### Making the demo account
 
 `supabase/seed/review_account.sql`, pasted into the Supabase SQL editor of the
@@ -727,6 +825,13 @@ point at objects in a private bucket, and a row without its object renders as a
 broken image — worse than no media. Attach one from a device before you submit,
 which is also the only way to check the picker's permission prompt.
 
+**Still not done, and measured rather than assumed.** On 2026-12-25 every one of
+the reviewer's six bets had **zero attachments and zero proof**. The 10
+`bet_media` rows on the project belong to other accounts, so they do nothing for
+a reviewer. That means media, the proof gallery and the double-tap-to-like hero
+are all invisible on the account Apple will actually use — while the screenshots
+promise them. One photo on one open bet fixes it.
+
 ---
 
 ## 7. What must not ship
@@ -749,68 +854,117 @@ button text always finds it, because the component is imported either way.
 **Load the built app and look for "Skip sign-in".** That is the check.
 `build:web` passes `--clear` for this reason; any deploy path must too.
 
+**Done once, on the wrong artifact.** The deployed web build was loaded in a
+real browser on 2026-12-25 and renders "Continue with Google", the email form
+and **no demo button**. That is the same Metro pipeline and the same `--clear`,
+so it is good evidence the flag is not leaking — and it is *not* the binary you
+submit. Grepping that bundle for the button text finds it, as predicted, which
+is the whole reason this paragraph exists.
+
+**Repeat the look on the TestFlight build before you submit.**
+
 ---
 
-## 8. Recommended execution order
+## 8. What is actually left
 
-### Phase 1 — unblock submission (P0)
+Rewritten on 2026-12-25 against the verified state. The old four-phase list is
+gone because most of it was struck through: what remains is short enough to be
+one list, in the order it unblocks the next thing.
 
-Struck-through items are done and are left here so the order still reads.
+### Before you can build
 
-1. **Decide the name.** Everything downstream — bundle id, icon, listing,
-   screenshots — depends on it, and the current name collides with live casino
-   brands. Decide first or redo the work.
-2. ~~Fix SECURITY.md finding #1~~ — `…_user_column_privileges.sql`.
-3. ~~Account deletion~~ — §2.3.
-4. ~~Report, block, moderate~~ — §2.4. The code half.
-5. **Custom SMTP** — password reset does not work for real users without it.
-6. **Run the migrations** on the live project, in order. Until the second one
-   is applied a bet cannot be posted at all:
-   `20260913090000_proof_media` · `20260915090000_fix_bet_insert_returning` ·
-   `20260916090000_user_column_privileges` · `20260916090100_moderation` ·
-   `20260916090200_account_deletion` · `20260916090300_terms_acceptance` ·
-   `20260916090400_abuse_limits`.
-7. **EAS setup**: `eas init` for the project id; `eas.json` is written.
-8. ~~Write the legal pages~~ — §2.9. **Deploy them**, and set
-   `EXPO_PUBLIC_SUPPORT_EMAIL` and `EXPO_PUBLIC_LEGAL_ORIGIN`.
-9. **Agree the moderation habit** — somebody reads `reports` within 24 hours,
-   which is what the terms now promise on your behalf.
+1. **Custom SMTP.** Supabase → Authentication → Emails, with a Resend or
+   SendGrid account in your name. Everything else on this list can be done
+   around it; **password reset cannot**, and a reviewer who signs out is one
+   tap from discovering that.
+2. **Check the Supabase redirect allow-list** holds `betta://` and
+   `https://betta.weinsteinben2.workers.dev/**`. Dashboard-only — there is no
+   API or SQL path to read it, so it cannot be verified from the repository.
 
-### Phase 2 — submission quality (P1)
+### Build and test
 
-10. ~~Offline and error states~~ — `errors.ts`.
-11. ~~Pre-permission context sheet for notifications~~ — `NotificationPrimer`.
-12. **Crash reporting.** Deliberately not added: it needs a dependency and it
-    changes your privacy nutrition labels, and right now you have the cleanest
-    possible privacy story. Recommended after approval, not before.
-13. ~~ESLint config~~ — `eslint.config.js`, unverified in this environment.
-14. **Full device matrix (§5), on physical hardware.**
-15. **Screenshots.** Description and keywords are drafted in §3.1.
-16. ~~Age rating and nutrition label answers~~ — §2.8 and §2.5 are answer
-    sheets now; you still have to click them.
+3. `eas build --platform ios --profile production`. Expect 20–30 minutes.
+   Signing: let EAS create the certificate and profile.
+4. `eas submit --platform ios --latest`, then wait for processing.
+5. **Install from TestFlight and look for "Skip sign-in"** (§7). The only honest
+   check, and the web build does not substitute for it.
+6. **Sign in as `appreview@betta.local` on the device and attach one photo** to
+   an open bet (§6). Fixes the reviewer's media blind spot and exercises the
+   picker's permission prompt in the same minute.
+7. **Work the device matrix** in §5 on real hardware: iPhone SE and a Pro, light
+   and dark, Airplane Mode, media permissions granted and denied, notifications
+   granted and denied, and password reset end to end on a real address — which
+   is item 1 again, from the other end.
+8. **Open the invite link on a phone without the app installed.** Today an
+   `https://` link opens the web build; Universal Links are deliberately a
+   post-approval item (§P2), so what you are checking is that it lands
+   somewhere coherent rather than nowhere.
 
-### Phase 3 — submit
+### App Store Connect
 
-17. Production build, TestFlight. Version is already `1.0.0`.
-18. Internal testing on real devices, real network conditions.
-19. ~~Review notes and demo account~~ — §6, with
-    `supabase/seed/review_account.sql` to create it. **Run the seed** against
-    the project the submitted build points at.
-20. Submit.
+Nothing here is engineering. Every answer is already drafted.
 
-### Phase 4 — after approval (P2)
+9. App record with bundle id `app.betta.mobile`, and **category Social
+   Networking — never Casino**.
+10. Icon, from `app_store_product/02-app-icon/`.
+11. Screenshots, in the order `01-screenshots/HOW-TO-UPLOAD.md` gives: lead with
+    `01b-feed-alt.png`, then `05-settle-up.png`. **Do not lead with the odds bar
+    and a large ₪ figure** — out of context it is the most gambling-looking
+    screen you have.
+12. Name, subtitle, description, keywords, promotional text — §3.1, or
+    `03-listing-copy/listing.md`. Character counts are already checked.
+13. **Privacy Policy and Support URLs — the extensionless form** (§0).
+14. Privacy nutrition labels — the answer sheet in §2.5, screen by screen.
+15. Age rating questionnaire — the answer sheet in §2.8. It lands at 12+.
+16. **Decide 12+ or 17+.** The one judgment call left, and it is yours: the
+    content rates 12+ honestly, the terms require 16, and the database enforces
+    16. Both answers are defensible and nothing in the product contradicts
+    either. See §2.8.
+17. App Review Information: the review notes in §6, and the demo credentials —
+    which were verified working on 2026-12-25.
+18. Set release to **Manually release this version**, then submit.
 
-21. Universal Links (`apple-app-site-association` + associated domains) so
-    invite links open the app rather than the web build.
-22. ~~Multi-device push~~ — done, `…_user_devices.sql`.
-23. ~~Media orphan sweep~~ — `discardUploads`. Full transactionality is still
-    open.
-24. Overpayment handling.
-25. Crash reporting, with the nutrition labels revisited.
-26. Sign in with Apple, if you ever add a social login.
+### The one that is not a task
 
-**What is left is no longer dominated by code.** The moderation tooling and the
-account deletion that used to be the long poles are built. What stands between
-here and a submission is a name, a domain with three pages on it, an SMTP
-provider, seven migrations run against the live project, an Apple Developer
-account, a device to test on, and a person who agrees to read the reports.
+19. **Somebody reads `reports` within 24 hours.** The table has 0 rows, so the
+    mechanism is untested and the promise is already made: the terms commit you
+    to it on every account that has agreed to them. This is a habit, not a
+    deployment, and it is the only item on this page that cannot be finished.
+
+### If you are rejected under guideline 5.3
+
+**Reply, do not redesign.** The argument is written in §2.1 and in
+`04-app-review/review-notes.md`, the app genuinely does not touch money, and the
+settle-up screen says so in the app's own words. A rewrite in a panic is how a
+two-day appeal becomes a two-week one.
+
+### After approval (P2)
+
+20. Universal Links — `apple-app-site-association` plus the associated-domains
+    entitlement — so invite links open the app rather than the web build.
+21. **Keep the legal pages deployed.** Apple re-checks the privacy policy URL
+    for as long as the app is listed, and those pages come out of the web build
+    (§0b). Retiring the app half of that deployment is fine; letting the pages
+    go dark is grounds for removal.
+22. Overpayment handling (CLAUDE.md §7.3).
+23. Crash reporting — and revisit the nutrition labels when you add it, because
+    right now the privacy story is the cleanest it will ever be.
+24. `my_stats.bets_settled` counting ledger rows, so zero-winner bets go
+    uncounted. A decision, not a bug.
+
+---
+
+## 9. What this pass could not reach
+
+Recorded so the next reader does not mistake an unchecked thing for a checked
+one. None of these is a repository problem.
+
+| | Why not |
+| --- | --- |
+| **Custom SMTP** | A Supabase dashboard setting with no API or SQL surface. Nothing in the repo or the database reveals it either way |
+| **Supabase redirect allow-list** | Same |
+| **App Store Connect state** | No credentials here, and no reason for there to be |
+| **Whether an iOS build exists** | EAS is not authenticated in this environment |
+| **The iOS binary's demo button** | Needs TestFlight on a device. The web build was checked instead, and said so |
+| **Real hardware, in every sense** | Media picker, camera, push and haptics do not work properly in the simulator, and the simulator is not here either |
+| **`supabase/test/run.sh`** | Needs a local PostgreSQL 16. CI runs it on every pull request; last run on `main` was green |
