@@ -702,10 +702,54 @@ supabase/test/run.sh               # migrations + RLS + RPCs + both seeds, on th
 npx expo export --platform ios --output-dir /tmp/export-check
 ```
 
-**Last run here on 2026-12-25:** `npm run typecheck` clean, **486 tests in 23
-suites passing**, in about two seconds. `supabase/test/run.sh` was not run in
-that pass — it needs a local PostgreSQL 16 — but CI runs it on every pull
-request and the last run on `main` was green.
+**Last run here on 2026-12-25**, all of it except the linter:
+
+| Command | Result |
+| --- | --- |
+| `npm run typecheck` | ✅ clean |
+| `npm test` | ✅ **486 tests, 23 suites**, ~2s |
+| `npm run theme:check` | ✅ `global.css` matches `theme-colors.json` |
+| `supabase/test/run.sh` | ✅ **all 57 sections**, throwaway Postgres 16 |
+| `npx expo export --platform ios` | ✅ one 5.4 MB Hermes bundle, no resolution errors |
+| `npm run lint` | ❌ **does not run at all** — see below |
+
+### The linter has still never executed, and now we know why
+
+APP_STORE.md used to say this was "unverified in this environment" and imply a
+clean checkout would be fine. It is not. `npx expo lint` installs ESLint 10,
+and `eslint-config-expo` bundles plugins that ESLint 10 breaks:
+
+```
+Error while loading rule 'react/display-name':
+  contextOrFilename.getFilename is not a function
+```
+
+Pinning ESLint 9 gets past that and into the next one — the TypeScript import
+resolver inside the bundled `eslint-plugin-import` loads with the wrong
+interface, so **648 of 710 findings are `import/no-unresolved` on the `@/`
+alias**: noise, not code.
+
+What was learned by running it anyway, against `app` and `src`:
+
+- **The config errors on the one file it exempts in spirit.**
+  `src/components/animated.ts` imports `Animated` from
+  `react-native-reanimated`, which is precisely what the rule forbids — and
+  that file is the module the rule tells everybody else to import *instead*.
+  It cannot import itself. **Fixed**: an override next to the one the Deno
+  payout directory already has. This is what a lint rule that has never run
+  looks like.
+- The remaining 48 real findings are `react-hooks/*` from the React-Compiler-era
+  plugin (`immutability`, `set-state-in-effect`, `refs`, `purity`) — rules this
+  code was never written against. Worth a read some day; **not a shipping
+  concern** and not evaluated here.
+
+**Deliberately not fixed: the dependency problem.** Adding ESLint to
+`devDependencies` would stop `expo lint` installing its own — and it would also
+stop CI's lint step being advisory, which means a currently-green pipeline would
+start failing on 710 findings, 648 of them resolver noise. That is a trade to
+make on purpose, not as a side effect of a submission checklist. Until then
+`npm run lint` is a check nobody can run, and this table says so rather than
+leaving a blank.
 
 **Two environment variables must be set on the production build**, and nothing
 in the code can check them for you because they only exist at build time:
