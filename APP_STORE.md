@@ -71,11 +71,14 @@ one character shorter.
 
 ### Still open, in the order they will bite
 
-1. **Push is dead on the live project (P0).** Checked 2026-12-25: **no Edge
-   Function is deployed**, and all three server announcements go through
-   `notify`. `src/lib/notifications.ts` swallows the failure by design, so
-   nothing on screen says so. Local deadline reminders are unaffected. Deploy
-   `notify`, and `sweep-media` with it.
+1. **Push has never been seen to arrive on a phone (P0).** `notify` was deployed
+   on 2026-12-25; until then no Edge Function was, and no announcement had ever
+   been sent. All three kinds answer correctly on the live project, but only for
+   bets with nobody to notify, so delivery itself is untested. It needs an APNs
+   key, which `eas build` offers to create: **say yes when it asks to set up push
+   notifications.** Then post a bet from one account and watch a second phone.
+   `sweep-media` is still not deployed; that only delays cleaning up photos on
+   cancelled bets.
 2. **Sign in with Apple tokens are not revoked on account deletion (P0).** See
    §2.3.
 3. **Custom SMTP (P1).** Supabase's built-in sender is heavily rate-limited and
@@ -162,7 +165,7 @@ dark with the app build.
 | Proof of outcome | ✅ | Migration applied; verified 2026-12-25 |
 | Comments and likes | ✅ | Redesigned on this branch |
 | Settlement | ✅ | Client-side simplification, server-side balances |
-| Push notifications | ⚠️ | Code complete; **`notify` is not deployed**, so none are sent — §0 |
+| Push notifications | ⚠️ | `notify` is deployed and answering; delivery to a phone is untested — §0 |
 | Local deadline reminders | ✅ | |
 | Media upload | ✅ | With the caveats in §1.2 |
 | Logout | ✅ | |
@@ -937,8 +940,8 @@ one list, in the order it unblocks the next thing.
 
 ### Before you submit
 
-0. **Deploy `notify` and close the Apple token gap** (§0, items 1 and 2). Both
-   are code or deployment, not dashboards.
+0. **Close the Apple token gap** (§0, item 2). It is code plus a key from the
+   developer account.
 1. **Custom SMTP.** Supabase → Authentication → Emails, with a Resend or
    SendGrid account in your name. Needed before real users, who cannot reset a
    password without it; not needed to build or to pass review.

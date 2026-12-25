@@ -18,6 +18,7 @@ import {
   json,
   requireUser,
 } from '../_shared/supabase.ts';
+import { formatMoney, isForfeit } from '../_shared/currency.ts';
 import { sendPushNotifications, type PushMessage } from '../_shared/push.ts';
 
 type Kind = 'bet_created' | 'member_joined' | 'bet_resolved';
@@ -67,7 +68,7 @@ async function aboutABet(
   const { data: bet, error } = await db
     .from('bets')
     .select(
-      'id, group_id, creator_id, title, status, total_pot_agorot, winning_option_id, groups(name, emoji)'
+      'id, group_id, creator_id, title, status, total_pot_agorot, stake_text, winning_option_id, groups(name, emoji, currency)'
     )
     .eq('id', betId)
     .maybeSingle();
@@ -89,15 +90,23 @@ async function aboutABet(
   });
   if (targets.length === 0) return [];
 
-  const group = bet.groups as unknown as { name: string; emoji: string | null } | null;
+  const group = bet.groups as unknown as {
+    name: string;
+    emoji: string | null;
+    currency: string | null;
+  } | null;
   const groupLabel = group ? `${group.emoji ?? '🎲'} ${group.name}` : 'your group';
 
   if (kind === 'bet_created') {
-    const pot = shekels(bet.total_pot_agorot as number);
+    // A bet has a pot or a forfeit, never both, so "a pot of nothing" is what a
+    // forfeit would be announced as if this only knew about money.
+    const stake = isForfeit(bet)
+      ? bet.stake_text
+      : `${formatMoney(bet.total_pot_agorot as number, group?.currency)} pot`;
     return targets.map((t) => ({
       to: t.expo_push_token,
       title: `New bet in ${groupLabel}`,
-      body: `${bet.title} — ₪${pot} pot. Pick a side.`,
+      body: `${bet.title} — ${stake}. Pick a side.`,
       data: { type: 'bet_created', betId: bet.id, groupId: bet.group_id },
     }));
   }
@@ -116,12 +125,15 @@ async function aboutABet(
 
   return targets.map((t) => {
     const amount = byUser.get(t.user_id);
-    const outcome =
-      amount === undefined || amount === 0
+    // A forfeit never reaches the ledger, so without the first branch the
+    // person who owes everybody dinner is told nothing changed hands.
+    const outcome = isForfeit(bet)
+      ? `At stake: ${bet.stake_text}.`
+      : amount === undefined || amount === 0
         ? 'Nothing changed hands.'
         : amount > 0
-          ? `You're up ₪${shekels(amount)}.`
-          : `You owe ₪${shekels(-amount)}.`;
+          ? `You're up ${formatMoney(amount, group?.currency)}.`
+          : `You owe ${formatMoney(-amount, group?.currency)}.`;
 
     return {
       to: t.expo_push_token,
@@ -211,10 +223,4 @@ async function pushTargets(
   const { data, error } = await db.rpc(fn, args);
   if (error) throw error;
   return (data ?? []) as Target[];
-}
-
-/** Agorot are integers everywhere; this is display only, at the last moment. */
-function shekels(agorot: number): string {
-  const whole = agorot / 100;
-  return Number.isInteger(whole) ? String(whole) : whole.toFixed(2);
 }
