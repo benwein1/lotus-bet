@@ -241,7 +241,7 @@ from (values
     'Do we actually make it to the courts on Thursday?',
     'Third week running that someone has cancelled.',
     'We play', 'We bail', 6000, 'group',
-    now() + interval '4 days', now() - interval '2 days'
+    now() + interval '60 days', now() - interval '2 days'
   ),
   (
     '00000000-0000-4000-9000-0000000000c2'::uuid,
@@ -249,7 +249,7 @@ from (values
     'Who is late to dinner on Saturday?',
     'Historical base rate suggests this is not a hard question.',
     'Itai', 'Maya', 4500, 'group',
-    now() + interval '6 days', now() - interval '1 day'
+    now() + interval '75 days', now() - interval '1 day'
   ),
   (
     '00000000-0000-4000-9000-0000000000c3'::uuid,
@@ -273,7 +273,7 @@ from (values
     'Is Yonatan going to propose before the summer?',
     'Not for the whole group. Three of us know.',
     'He does', 'He does not', 5000, 'private',
-    now() + interval '20 days', now() - interval '3 days'
+    now() + interval '90 days', now() - interval '3 days'
   )
 ) as b(id, creator, title, description, label_a, label_b, pot, visibility, close_at, created)
 -- Re-running this script used to *preserve* a broken demo rather than repair
@@ -284,6 +284,9 @@ from (values
 -- not join a side at all — the central action of the app, dead on the one
 -- account Apple signs into, with every bet reading as an archive. Found on the
 -- live project on 2026-12-25, three months after seeding.
+--
+-- The windows are 60 to 90 days, not the 4 to 20 they started at, because a
+-- submission plus a rejection round outlasts a four-day deadline.
 --
 -- So refreshing close_at *is* the point of re-running this, and APP_STORE.md
 -- §6 tells you to re-run it before submitting. Only rows still `open`: the

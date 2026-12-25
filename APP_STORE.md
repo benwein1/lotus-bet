@@ -71,30 +71,39 @@ one character shorter.
 
 ### Still open, in the order they will bite
 
-1. **Custom SMTP (P0), and it is now the only one of these that is code-
-   adjacent.** Supabase's built-in sender is heavily rate-limited and in
-   practice only reaches the project owner, so password reset does not work
-   for a real user — **including a reviewer who signs out**. Resend or SendGrid
-   into Supabase → Authentication → Emails. Nothing in this repository or in
-   the database can tell you whether it is done; it is a dashboard setting.
-2. **The review account has no media (P0).** Checked 2026-12-25: all six bets
+1. **Push is dead on the live project (P0).** Checked 2026-12-25: **no Edge
+   Function is deployed**, and all three server announcements go through
+   `notify`. `src/lib/notifications.ts` swallows the failure by design, so
+   nothing on screen says so. Local deadline reminders are unaffected. Deploy
+   `notify`, and `sweep-media` with it.
+2. **Sign in with Apple tokens are not revoked on account deletion (P0).** See
+   §2.3.
+3. **Custom SMTP (P1).** Supabase's built-in sender is heavily rate-limited and
+   in practice only reaches the project owner, so a real user cannot reset a
+   password. It does not block review: the reviewer is handed a password, and
+   `appreview@betta.local` could not receive mail in any case. Sign-up is
+   unaffected, because the project auto-confirms. Resend or SendGrid into
+   Supabase → Authentication → Emails; whether it is done is only visible in
+   the dashboard.
+4. **The review account has no media (P1).** Checked 2026-12-25: all six bets
    visible to `appreview@betta.local` have **zero attachments and zero proof**.
    The seed omits media deliberately (§6), so a reviewer never sees the photo,
    the video or the proof gallery — a third of what the screenshots promise.
-   **Sign in as the reviewer on a device and attach one photo**, which is also
-   the only way to exercise the picker's permission prompt.
-3. **Demo mode must not ship (P0).** See §7. Verified absent from the
+   **Sign in as the reviewer on a device and post a new bet with a photo on
+   it** (§6 says why it has to be a new one), which also exercises the picker's
+   permission prompt.
+5. **Demo mode must not ship (P0).** See §7. Verified absent from the
    *deployed web build* on 2026-12-25 — the page renders Google, email and
    nothing else. That is the same Metro pipeline, so it is good evidence, but
    **it is not the iOS binary**. Repeat the look on TestFlight.
-4. **A person has to read the reports (P0).** Guideline 1.2 asks for a timely
+6. **A person has to read the reports (P0).** Guideline 1.2 asks for a timely
    response and the terms promise 24 hours. `reports` holds **0 rows**, so the
    table works and the habit is untested.
-5. **App Store Connect itself (P0).** Every answer is drafted — §2.5, §2.8,
+7. **App Store Connect itself (P0).** Every answer is drafted — §2.5, §2.8,
    §3.1, §6 — and none of it is entered. That is an afternoon of typing, not
    engineering.
-6. **Real hardware (P0).** §5's device and functional matrices. Nothing in this
-   repository has ever run on a physical iPhone except the Apple sign-in flow.
+8. **Real hardware (P0).** §5's device and functional matrices. Nothing here
+   records them as having been worked through.
 
 **The good news:** the single biggest risk you might have expected — being
 treated as a gambling app — is manageable, and your existing architecture is
@@ -153,7 +162,7 @@ dark with the app build.
 | Proof of outcome | ✅ | Migration applied; verified 2026-12-25 |
 | Comments and likes | ✅ | Redesigned on this branch |
 | Settlement | ✅ | Client-side simplification, server-side balances |
-| Push notifications | ✅ | Three server events, one switch |
+| Push notifications | ⚠️ | Code complete; **`notify` is not deployed**, so none are sent — §0 |
 | Local deadline reminders | ✅ | |
 | Media upload | ✅ | With the caveats in §1.2 |
 | Logout | ✅ | |
@@ -303,6 +312,15 @@ Guideline 5.1.1(v), quoted in §0. Required, in-app, discoverable, not
 shipped, and it is worth keeping in mind if anyone ever proposes a hard
 delete.
 
+**One gap, found 2026-12-25: Apple's tokens are never revoked.** Apple's page on
+this guideline says apps that support Sign in with Apple "should use the Sign in
+with Apple REST API to revoke user tokens" on deletion
+([source](https://developer.apple.com/support/offering-account-deletion-in-your-app/)).
+`delete_account()` removes the `auth.users` row and never talks to Apple, so
+Betta stays listed under the person's Apple Account. Closing it needs a Sign in
+with Apple key (`.p8`) from the developer account and an Edge Function to hold
+it, which is the one reason this app needs that key at all.
+
 **The product decision first:** a user's rows are load-bearing for other people.
 Deleting a participant's `bet_ledger_entries` would unbalance a settled ledger
 for everyone else in the group. The defensible design is a **soft delete**:
@@ -446,27 +464,22 @@ Answer the App Store Connect questionnaire honestly. "Contests" and
 | User-Generated Content | **Yes** | Comments, bet titles, display names, photos. This is why §2.4 exists |
 | Age Assurance | **Yes** | The app asks for a date of birth and refuses an account under 16 — see below. Answering "No" stopped being true with `…_minimum_age.sql` |
 
-That set lands at **12+**. Do not under-declare to chase a lower one:
+**App Store Connect computes the rating from those answers; this file no longer
+predicts it.** It used to say 12+. Apple replaced 12+ and 17+ with **13+, 16+
+and 18+** ([announcement](https://developer.apple.com/news/?id=ks775ehf)), and
+the questionnaire has gained questions this table does not cover, including
+Shared Location and Dating and Relationships (both **No**: neither exists here).
+Do not under-declare to chase a lower one:
 misrepresenting here is its own violation, and the UGC answer in particular is
 what makes the moderation work in §2.4 coherent rather than decorative.
 
-#### The 16+ minimum is a separate thing from the rating, and they disagree
+#### Set the rating to 16+, because the terms already say 16
 
-The questionnaire rates **content**; the terms set a **contractual minimum**.
-Betta's content rates 12+, and the terms require 16. That is legitimate — a
-higher floor than the content needs is a normal product decision — but the two
-numbers sitting side by side is the kind of thing a reviewer asks about.
-
-**What a reviewer will see:** an app rated 12+ that refuses to let a 15-year-old
-create an account. The consistent story is that the minimum is a product and
-data-protection choice (16 is the GDPR Article 8 ceiling for consent without a
-parent, which several EU member states sit at), not a claim about content.
-
-**Remaining decision, for you rather than for the code:** whether to raise the
-declared rating to match the 16+ minimum. Raising it is the conservative option
-and costs reach; leaving it at 12+ is defensible and accurate about content.
-Either way, the terms, the privacy policy and the sign-up screen all now say 16
-and the database enforces it, so nothing in the product contradicts itself.
+The questionnaire rates **content**; the terms set a **contractual minimum** of
+16, which the sign-up screen states and the database enforces. While the tiers
+were 12+ and 17+ neither matched, and which way to miss was a judgment call.
+**There is a 16+ tier now, so the two can simply agree.** If the computed rating
+comes out lower, raise it to 16+ with the override on the age rating screen.
 
 ### 2.9 The legal pages, and where they come from
 
@@ -586,7 +599,7 @@ and the app works out where everybody stands.
 • Private questions inside a group, when it is not everyone's business
 
 Nothing is public. Everything lives inside a group you were invited to, and
-people are found by exact username — there is no directory to browse.
+people are found by username — there is no directory to browse.
 
 Betta is a ledger, not a bookmaker. No money moves through the app.
 ```
@@ -822,7 +835,8 @@ Reviewers reject what they do not understand. Give them this:
 > any payment processor.
 >
 > There is no public or global discovery — bets exist only inside private groups
-> the user has been invited to, and users are found by exact handle only.
+> the user has been invited to, and users are found by username prefix search,
+> which returns at most ten results and no contact details.
 >
 > Moderation: comments and bets can be reported by pressing and holding them,
 > and users can be blocked from the same sheet. Objectionable content is
@@ -866,15 +880,21 @@ them by hand; change the bet in the app and let the RPC write the rows.
 
 **What it deliberately does not seed: photos and video.** `bet_media` rows
 point at objects in a private bucket, and a row without its object renders as a
-broken image — worse than no media. Attach one from a device before you submit,
+broken image — worse than no media. Add one from a device before you submit,
 which is also the only way to check the picker's permission prompt.
+
+**Post a new bet with a photo; the seeded ones cannot take one.** Attachments are
+picked on the new-bet screen and nowhere else, there is no editing a bet
+afterwards, and the three open bets belong to other accounts. As the reviewer:
+the group → new bet → add a photo → post.
 
 **Still not done, and measured rather than assumed.** On 2026-12-25 every one of
 the reviewer's six bets had **zero attachments and zero proof**. The 10
 `bet_media` rows on the project belong to other accounts, so they do nothing for
 a reviewer. That means media, the proof gallery and the double-tap-to-like hero
 are all invisible on the account Apple will actually use — while the screenshots
-promise them. One photo on one open bet fixes it.
+promise them. One new bet with a photo fixes the first and the last; a proof
+photo on a resolved bet the reviewer was in covers the gallery.
 
 ---
 
@@ -915,12 +935,13 @@ Rewritten on 2026-12-25 against the verified state. The old four-phase list is
 gone because most of it was struck through: what remains is short enough to be
 one list, in the order it unblocks the next thing.
 
-### Before you can build
+### Before you submit
 
+0. **Deploy `notify` and close the Apple token gap** (§0, items 1 and 2). Both
+   are code or deployment, not dashboards.
 1. **Custom SMTP.** Supabase → Authentication → Emails, with a Resend or
-   SendGrid account in your name. Everything else on this list can be done
-   around it; **password reset cannot**, and a reviewer who signs out is one
-   tap from discovering that.
+   SendGrid account in your name. Needed before real users, who cannot reset a
+   password without it; not needed to build or to pass review.
 2. **Check the Supabase redirect allow-list** holds `betta://` and
    `https://betta.weinsteinben2.workers.dev/**`. Dashboard-only — there is no
    API or SQL path to read it, so it cannot be verified from the repository.
@@ -932,8 +953,8 @@ one list, in the order it unblocks the next thing.
 4. `eas submit --platform ios --latest`, then wait for processing.
 5. **Install from TestFlight and look for "Skip sign-in"** (§7). The only honest
    check, and the web build does not substitute for it.
-6. **Sign in as `appreview@betta.local` on the device and attach one photo** to
-   an open bet (§6). Fixes the reviewer's media blind spot and exercises the
+6. **Sign in as `appreview@betta.local` on the device and post a new bet with a
+   photo** (§6). Fixes the reviewer's media blind spot and exercises the
    picker's permission prompt in the same minute.
 7. **Work the device matrix** in §5 on real hardware: iPhone SE and a Pro, light
    and dark, Airplane Mode, media permissions granted and denied, notifications
@@ -959,13 +980,13 @@ Nothing here is engineering. Every answer is already drafted.
     `03-listing-copy/listing.md`. Character counts are already checked.
 13. **Privacy Policy and Support URLs — the extensionless form** (§0).
 14. Privacy nutrition labels — the answer sheet in §2.5, screen by screen.
-15. Age rating questionnaire — the answer sheet in §2.8. It lands at 12+.
-16. **Decide 12+ or 17+.** The one judgment call left, and it is yours: the
-    content rates 12+ honestly, the terms require 16, and the database enforces
-    16. Both answers are defensible and nothing in the product contradicts
-    either. See §2.8.
+15. Age rating questionnaire — the answer sheet in §2.8.
+16. **Set the rating to 16+**, matching the terms. 12+ and 17+ no longer exist.
+    See §2.8.
 17. App Review Information: the review notes in §6, and the demo credentials —
-    which were verified working on 2026-12-25.
+    which were verified working on 2026-12-25. **If it is after mid-February
+    2027, re-run `review_account.sql` first**: the open bets close from
+    2027-02-23, and a closed bet is one the reviewer cannot join.
 18. Set release to **Manually release this version**, then submit.
 
 ### The one that is not a task
