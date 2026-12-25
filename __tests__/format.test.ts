@@ -1,11 +1,15 @@
 import {
-  formatRelativeShort,
+  formatAge,
+  formatCloses,
   formatCountdown,
+  formatRelativeShort,
+  formatSince,
   initials,
   isValidEmail,
+  numberWord,
+  ordinal,
   passwordProblem,
   positionPercentages,
-  viewAllComments,
 } from '@/lib/format';
 
 describe('positionPercentages', () => {
@@ -113,10 +117,82 @@ describe('formatRelativeShort', () => {
   });
 });
 
-describe('viewAllComments', () => {
-  it('says "comment" for one and "comments" for the rest', () => {
-    expect(viewAllComments(1)).toBe('View all 1 comment');
-    expect(viewAllComments(2)).toBe('View all 2 comments');
-    expect(viewAllComments(0)).toBe('View all 0 comments');
+describe('formatCloses', () => {
+  // Local time throughout: a deadline is shown on the reader's own clock.
+  const now = new Date(2026, 9, 21, 12, 0).getTime(); // a Wednesday
+  const at = (day: number, hour = 18, minute = 0) =>
+    new Date(2026, 9, day, hour, minute).toISOString();
+
+  it('is null when there is no deadline', () => {
+    expect(formatCloses(null, { now })).toBeNull();
+    expect(formatCloses('not a date', { now })).toBeNull();
+  });
+
+  it('names the weekday inside a week', () => {
+    expect(formatCloses(at(24), { now })).toBe('closes Saturday');
+    expect(formatCloses(at(24), { now, time: true })).toBe('closes Saturday 18:00');
+  });
+
+  it('never names a weekday that could mean today', () => {
+    // Exactly a week out is also a Wednesday.
+    expect(formatCloses(at(28, 13), { now })).toBe('closes 28 Oct');
+  });
+
+  it('counts down on the last day', () => {
+    expect(formatCloses(at(21, 18), { now })).toBe('closes in 6h');
+    expect(formatCloses(at(21, 12, 20), { now })).toBe('closes in 20m');
+    expect(formatCloses(new Date(now + 5_000).toISOString(), { now })).toBe('closes in 1m');
+  });
+
+  it('says so once it has passed', () => {
+    expect(formatCloses(at(20), { now })).toBe('closed');
+  });
+});
+
+describe('formatAge', () => {
+  const now = Date.parse('2026-10-24T12:00:00Z');
+  const ago = (days: number) => new Date(now - days * 86_400_000).toISOString();
+
+  it.each([
+    [0, 'today'],
+    [1, '1 day'],
+    [6, '6 days'],
+    [7, '1 week'],
+    [22, '3 weeks'],
+  ])('%i days back reads "%s"', (days, expected) => {
+    expect(formatAge(ago(days), now)).toBe(expected);
+  });
+});
+
+describe('ordinal', () => {
+  it.each([
+    [1, '1st'],
+    [2, '2nd'],
+    [3, '3rd'],
+    [4, '4th'],
+    [11, '11th'],
+    [12, '12th'],
+    [13, '13th'],
+    [21, '21st'],
+    [31, '31st'],
+  ])('%i is %s', (value, expected) => {
+    expect(ordinal(value)).toBe(expected);
+  });
+});
+
+describe('numberWord', () => {
+  it('spells small counts and gives up past twelve', () => {
+    expect(numberWord(3)).toBe('three');
+    expect(numberWord(3, { capital: true })).toBe('Three');
+    expect(numberWord(17, { capital: true })).toBe('17');
+  });
+});
+
+describe('formatSince', () => {
+  const now = new Date(2026, 9, 21).getTime();
+  it('drops the year while it is this one', () => {
+    expect(formatSince(new Date(2026, 8, 3).toISOString(), now)).toBe('September');
+    expect(formatSince(new Date(2025, 8, 3).toISOString(), now)).toBe('September 2025');
+    expect(formatSince('', now)).toBeNull();
   });
 });

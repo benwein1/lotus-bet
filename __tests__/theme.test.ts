@@ -86,6 +86,13 @@ describe('theme', () => {
       // Percentages either side of the odds bar are 20px+ bold.
       ['side A on canvas, large', 'sideA', 'canvas', 3],
       ['side B on canvas, large', 'sideB', 'canvas', 3],
+      // A bet or group with no photo sets its own title on one of these.
+      ['a title on the blue cover', 'onMedia', 'coverBlue', 4.5],
+      ['a title on the deep blue cover', 'onMedia', 'coverDeep', 4.5],
+      ['a title on the green cover', 'onMedia', 'coverGreen', 4.5],
+      ['a title on the red cover', 'onMedia', 'coverRed', 4.5],
+      ['a title on the mint cover', 'markInk', 'coverMint', 4.5],
+      ['a title on the sand cover', 'markInk', 'coverSand', 4.5],
     ];
 
     for (const scheme of ['light', 'dark'] as const) {

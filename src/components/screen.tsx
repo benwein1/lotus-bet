@@ -59,8 +59,12 @@ export function Glass({
       style={style}
       // The bright top edge is light catching the material. It is what stops a
       // blurred bar reading as a flat grey rectangle.
-      className={`overflow-hidden border border-chrome-edge bg-chrome ${className}`}
+      className={`overflow-hidden border border-chrome-edge ${className}`}
     >
+      {/* The tint is a layer of its own. BlurView paints its own background
+          over any class it is given, so `bg-chrome` up there was silently
+          dropped and a bright cover showed through the bar as a smear. */}
+      <View className="absolute inset-0 bg-chrome" />
       {children}
     </BlurView>
   );

@@ -1,4 +1,4 @@
-import { View, useWindowDimensions } from 'react-native';
+import { View } from 'react-native';
 
 import { Skeleton } from '@/components/ui';
 
@@ -9,43 +9,43 @@ import { Skeleton } from '@/components/ui';
  * it lands — which is the whole point of a skeleton over a spinner.
  */
 
-/** One full-height feed card, the shape the Home tab actually scrolls. */
-export function FeedCardSkeleton({ height }: { height: number }) {
+/** One feed card: an author row, the question's colour block, the bar, two buttons. */
+export function FeedCardSkeleton() {
   return (
     <View
-      style={{ height }}
-      className="mb-4 justify-end overflow-hidden rounded-4xl border border-hairline bg-surface p-5"
+      style={{ borderRadius: 22 }}
+      className="mx-4 mb-3 overflow-hidden border border-card-edge bg-surface"
     >
-      <View className="flex-row items-center gap-2.5">
-        <Skeleton width={26} height={26} radius={13} />
-        <Skeleton width={130} height={12} />
+      <View className="flex-row items-center gap-2.5 px-3.5 py-3">
+        <Skeleton width={34} height={34} radius={17} />
+        <View className="gap-1.5">
+          <Skeleton width={84} height={12} />
+          <Skeleton width={120} height={10} />
+        </View>
       </View>
-      <View className="mt-5 gap-2.5">
-        <Skeleton height={24} />
-        <Skeleton width="70%" height={24} />
-      </View>
-      <View className="mt-6 flex-row items-end justify-between">
-        <Skeleton width={70} height={26} />
-        <Skeleton width={70} height={26} />
-      </View>
-      <View className="mt-3">
-        <Skeleton height={6} radius={3} />
-      </View>
-      <View className="mt-5 flex-row gap-3">
-        <Skeleton height={48} radius={16} />
+      <Skeleton height={136} radius={0} />
+      <View className="px-3.5 pb-3.5 pt-[15px]" style={{ gap: 13 }}>
+        <Skeleton width={170} height={14} />
+        <Skeleton height={7} radius={4} />
+        <View className="flex-row gap-2">
+          <View className="flex-1">
+            <Skeleton height={46} radius={14} />
+          </View>
+          <View className="flex-1">
+            <Skeleton height={46} radius={14} />
+          </View>
+        </View>
+        <Skeleton width={96} height={18} />
       </View>
     </View>
   );
 }
 
-export function BetFeedSkeleton({ cardHeight }: { cardHeight?: number }) {
-  const { height } = useWindowDimensions();
-  const size = cardHeight ?? height * 0.68;
-
+export function BetFeedSkeleton() {
   return (
     <View>
-      <FeedCardSkeleton height={size} />
-      <FeedCardSkeleton height={size} />
+      <FeedCardSkeleton />
+      <FeedCardSkeleton />
     </View>
   );
 }
@@ -73,82 +73,126 @@ export function BetCardSkeleton() {
   );
 }
 
-export function GroupRowSkeleton() {
+/**
+ * The Groups tab's shape, which is a grid of covers rather than a list of rows.
+ *
+ * Four, not three: an even number fills both columns, and a grid with one
+ * half-empty row at the bottom reads as a list that failed to load rather than
+ * as a grid that is still loading.
+ */
+export function GroupListSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <View className="mb-3 rounded-3xl border border-hairline bg-surface p-4">
-      <View className="flex-row items-center gap-4">
-        <Skeleton width={52} height={52} radius={18} />
-        <View className="flex-1 gap-2">
-          <Skeleton width="60%" height={16} />
-          <Skeleton width={78} height={11} />
-        </View>
-        <View className="items-end gap-2">
-          <Skeleton width={62} height={20} />
-          <Skeleton width={48} height={10} />
-        </View>
-      </View>
-    </View>
-  );
-}
-
-export function GroupListSkeleton({ count = 3 }: { count?: number }) {
-  return (
-    <View>
+    <View className="-mx-[5px] flex-row flex-wrap" style={{ rowGap: 10 }}>
       {Array.from({ length: count }, (_, i) => (
-        <GroupRowSkeleton key={i} />
+        <View key={i} className="w-1/2 px-[5px]">
+          <Skeleton width="100%" height={168} radius={22} />
+        </View>
       ))}
     </View>
   );
 }
 
+/** The bet screen: a question, the two sides, two buttons, the roster. */
+export function BetSkeleton() {
+  return (
+    <View>
+      <Skeleton height={24} />
+      <View className="mt-2">
+        <Skeleton width="55%" height={24} />
+      </View>
+      <View className="mt-3">
+        <Skeleton width={190} height={12} />
+      </View>
+      <View className="mt-[18px]">
+        <Skeleton height={176} radius={20} />
+      </View>
+      <View className="mt-3 flex-row gap-2">
+        <View className="flex-1">
+          <Skeleton height={50} radius={15} />
+        </View>
+        <View className="flex-1">
+          <Skeleton height={50} radius={15} />
+        </View>
+      </View>
+      <View className="mt-14">
+        <Skeleton height={200} radius={20} />
+      </View>
+    </View>
+  );
+}
+
+/** Settle-up: a headline, its explanation, and a card of payments. */
+/** Settle-up: a headline, its explanation, and a card of payments. */
 export function SettleSkeleton() {
   return (
-    <View>
-      <View className="mb-5 items-center rounded-3xl border border-hairline bg-surface py-7">
-        <Skeleton width={120} height={11} />
-        <View className="mt-3">
-          <Skeleton width={160} height={40} radius={12} />
-        </View>
+    <View className="mt-3">
+      <Skeleton width="88%" height={26} />
+      <View className="mt-2">
+        <Skeleton width="46%" height={26} />
       </View>
-      {Array.from({ length: 2 }, (_, i) => (
-        <View
-          key={i}
-          className="mb-2.5 flex-row items-center gap-3 rounded-3xl border border-hairline bg-surface p-4"
-        >
-          <Skeleton width={38} height={38} radius={19} />
-          <View className="flex-1 gap-2">
-            <Skeleton width="55%" height={14} />
-            <Skeleton width={70} height={20} />
-          </View>
-          <Skeleton width={96} height={34} radius={17} />
-        </View>
-      ))}
-    </View>
-  );
-}
-
-export function ProfileSkeleton() {
-  return (
-    <View>
-      <View className="mb-5 items-center rounded-3xl border border-hairline bg-surface py-7">
-        <Skeleton width={76} height={76} radius={38} />
-        <View className="mt-4">
-          <Skeleton width={150} height={20} />
-        </View>
-        <View className="mt-2.5">
-          <Skeleton width={110} height={12} />
-        </View>
+      <View className="mt-3.5">
+        <Skeleton width="76%" height={13} />
       </View>
-      <View className="flex-row gap-3">
+      <View
+        style={{ borderRadius: 20 }}
+        className="mt-[22px] overflow-hidden border border-card-edge bg-surface"
+      >
         {Array.from({ length: 3 }, (_, i) => (
-          <View key={i} className="flex-1 rounded-2xl border border-hairline bg-surface px-3.5 py-4">
-            <Skeleton width="75%" height={20} />
-            <View className="mt-2.5">
-              <Skeleton width={44} height={10} />
+          <View
+            key={i}
+            className={`flex-row items-center gap-[11px] p-3.5 ${
+              i === 0 ? '' : 'border-t border-divider'
+            }`}
+          >
+            <Skeleton width={40} height={40} radius={20} />
+            <Skeleton width={40} height={40} radius={20} />
+            <View className="flex-1 gap-2">
+              <Skeleton width="80%" height={13} />
+              <Skeleton width={52} height={17} />
             </View>
+            <Skeleton width={84} height={44} radius={13} />
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+/** The profile's wall of squares, two rows of it. */
+export function BetGridSkeleton() {
+  return (
+    <View className="flex-row flex-wrap" style={{ gap: 3 }}>
+      {Array.from({ length: 6 }, (_, i) => (
+        <View key={i} style={{ width: '32.6%' }}>
+          <Skeleton height={118} radius={4} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A card of person or history rows. */
+export function LedgerSkeleton() {
+  return (
+    <View
+      style={{ borderRadius: 20 }}
+      className="overflow-hidden border border-card-edge bg-surface"
+    >
+      {Array.from({ length: 3 }, (_, i) => (
+        <View
+          key={i}
+          className={`flex-row items-center gap-[11px] px-3.5 py-3 ${
+            i === 0 ? '' : 'border-t border-divider'
+          }`}
+        >
+          <Skeleton width={34} height={34} radius={17} />
+          <View className="flex-1 gap-2">
+            <Skeleton width="60%" height={13} />
+            <Skeleton width="35%" height={10} />
+          </View>
+          <Skeleton width={44} height={14} />
+        </View>
+      ))}
     </View>
   );
 }

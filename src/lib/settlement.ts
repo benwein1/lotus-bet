@@ -9,7 +9,7 @@
  * balance adjustment via `netBalances`.
  */
 import { asCurrency, type Currency } from './currency';
-
+import { numberWord } from './format';
 
 export interface BalanceLine {
   userId: string;
@@ -116,6 +116,35 @@ export function simplifyDebts(
  */
 export function transactionKey(txn: SettlementTransaction): string {
   return `${txn.fromUserId}:${txn.toUserId}:${txn.amountAgorot}`;
+}
+
+/**
+ * The headline of the settle-up screen, and the line that explains it.
+ *
+ * `people` is everybody whose balance is not zero, not everybody in the group:
+ * a group of eleven where three owe each other is three people's problem.
+ */
+export function describeSettlement(
+  people: number,
+  payments: number
+): { title: string; body: string } {
+  if (payments === 0) {
+    return {
+      title: 'Everyone is square',
+      body: 'Nobody here owes anybody anything. The next bet that gets called will change that.',
+    };
+  }
+
+  if (payments === 1) {
+    return {
+      title: 'One payment clears everything',
+      body: 'Two people have something open between them, and this is all of it.',
+    };
+  }
+  return {
+    title: `${numberWord(payments, { capital: true })} payments clear everything`,
+    body: `${numberWord(people, { capital: true })} people owe each other in circles. These ${numberWord(payments)} cancel the lot.`,
+  };
 }
 
 function cmp(a: string, b: string): number {

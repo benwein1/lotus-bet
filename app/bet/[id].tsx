@@ -1,8 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { LinearGradient } from 'expo-linear-gradient';
-import { GroupFace } from '@/components/group-face';
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -11,15 +8,17 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from '@/components/animated';
 
+import { BackHeader } from '@/components/back-header';
 import { BetActions, betSocial } from '@/components/bet-actions';
 import { betSlices, myOptionId, winningLabel } from '@/components/bet-card';
 import { BetComments } from '@/components/bet-comments';
+import { BetForm, MetBefore, VersusCard, type FormPerson } from '@/components/bet-form';
 import { DoubleTapToLike } from '@/components/double-tap-like';
 import { BetMediaView } from '@/components/bet-media';
 import { BetProof } from '@/components/bet-proof';
@@ -29,40 +28,38 @@ import {
   AlertIcon,
   CheckIcon,
   ChevronRightIcon,
-  ClockIcon,
   LockIcon,
   TrophyIcon,
 } from '@/components/icons';
-import { OddsBar } from '@/components/odds-bar';
+import { OddsBar, type OddsSlice } from '@/components/odds-bar';
 import { ContentWidth, Screen } from '@/components/screen';
-import { DetailTopBar } from '@/components/detail-top-bar';
-import { FloatingTabBar, TabBarScrim } from '@/components/tab-bar';
+import { BetSkeleton } from '@/components/skeletons';
 import {
-  Avatar,
   AvatarStack,
-  Badge,
   Button,
   ErrorNotice,
-  Loading,
   Money,
+  Panel,
   PressableScale,
-  SectionTitle,
+  SectionLabel,
   tap,
   useConfirm,
 } from '@/components/ui';
 import { useAsync } from '@/hooks/use-async';
-import { useTabBarInset } from '@/hooks/use-tab-bar-inset';
 import { useForegroundRefresh } from '@/hooks/use-foreground-refresh';
+import { useGoBack } from '@/hooks/use-go-back';
 import { useGroupRealtime } from '@/hooks/use-group-realtime';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
-import type { BetSide, BetWithPositions, UserRow } from '@/lib/database.types';
+import type { BetWithPositions, UserRow } from '@/lib/database.types';
 import { formatMoney, isForfeit } from '@/lib/currency';
-import { formatCountdown, formatShortDate } from '@/lib/format';
+import { formatCloses } from '@/lib/format';
 import { shareBet } from '@/lib/invites';
 import { previewShareAgorot } from '@/lib/payout';
+import { shortNames } from '@/lib/names';
 import {
   cancelBet,
   fetchBet,
+  fetchGroupLedger,
   joinBetOption,
   leaveBet,
   lockBet,
@@ -71,7 +68,7 @@ import {
 } from '@/lib/queries';
 import { useAuth } from '@/providers/auth-provider';
 import { useColors, useScheme } from '@/providers/theme-provider';
-import { motion, optionColor, optionSoftColor, tabular } from '@/theme';
+import { motion, optionColor, optionInk, optionSoftColor, tabular } from '@/theme';
 
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -79,9 +76,8 @@ export default function BetDetailScreen() {
   const { session, profile } = useAuth();
   const colors = useColors();
   const scheme = useScheme();
-  const router = useRouter();
+  const goBack = useGoBack();
   const insets = useSafeAreaInsets();
-  const tabInset = useTabBarInset();
   const userId = session?.user.id ?? '';
 
   // One request, not three. The group's members and the ledger rows used to be
@@ -90,6 +86,13 @@ export default function BetDetailScreen() {
   // three deep on a cold cache. `fetchBet` embeds both now.
   const bet = useAsync(() => fetchBet(betId), [betId]);
   const groupId = bet.data?.group_id;
+  // Everybody's form, and the score between the two sides. A second read, and
+  // the one thing here that waits on the first: it never holds the screen up,
+  // it fills in a row of dots once the bet is already on it.
+  const history = useAsync(
+    () => (groupId ? fetchGroupLedger(groupId) : Promise.resolve([])),
+    [groupId]
+  );
 
   const [busy, setBusy] = useState(false);
   // The resolve sheet, opened from the row under the two options.
@@ -118,16 +121,22 @@ export default function BetDetailScreen() {
   // the way back.
   useFocusEffect(refresh);
 
-  if (bet.loading) return <Loading label="Loading bet…" />;
   if (!bet.data) {
+    // The back button is up while it loads, and stays up when it fails.
     return (
-      <Screen className="px-gutter pt-10">
-        <ErrorNotice message={bet.error ?? 'This bet is not available.'} />
-        <Button
-          title="Back to the feed"
-          variant="tinted"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
-        />
+      <Screen>
+        <Stack.Screen options={{ headerShown: false }} />
+        <BackHeader label="" onBack={goBack} />
+        <ContentWidth className="px-4 pt-2">
+          {bet.loading ? (
+            <BetSkeleton />
+          ) : (
+            <>
+              <ErrorNotice message={bet.error ?? 'This bet is not available.'} />
+              <Button title="Back to the feed" variant="tinted" onPress={goBack} />
+            </>
+          )}
+        </ContentWidth>
       </Screen>
     );
   }
@@ -137,8 +146,8 @@ export default function BetDetailScreen() {
   const social = betSocial(data, userId);
   const picked = myOptionId(data, userId);
   const isCreator = data.creator_id === userId;
-  const countdown = formatCountdown(data.close_at);
-  const deadlinePassed = countdown === 'Closed';
+  const closes = formatCloses(data.close_at, { time: true });
+  const deadlinePassed = closes === 'closed';
   const canJoin = data.status === 'open' && !deadlinePassed;
   const isResolved = data.status === 'resolved';
   const isCancelled = data.status === 'cancelled';
@@ -159,7 +168,60 @@ export default function BetDetailScreen() {
     (data.group?.members ?? []).map((m) => [m.user_id, m.user])
   );
 
-  const creatorName = usersById.get(data.creator_id)?.display_name ?? 'this person';
+  // Short in the lines and rows; `creatorName` stays whole for the report
+  // sheet, where who exactly matters.
+  const names = shortNames([
+    ...[...usersById].map(([id, user]) => ({ id, name: user.display_name })),
+    ...(data.positions ?? []).flatMap((position) =>
+      position.user && !usersById.has(position.user_id)
+        ? [{ id: position.user_id, name: position.user.display_name }]
+        : []
+    ),
+  ]);
+  const creatorName =
+    usersById.get(data.creator_id)?.display_name ?? data.creator?.display_name ?? 'this person';
+
+  // Everybody on a side, first in first. The order decides who stands for a
+  // side on the card at the top: whoever got there before the others did.
+  const roster: FormPerson[] = [...(data.positions ?? [])]
+    .sort((x, y) => (x.joined_at < y.joined_at ? -1 : 1))
+    .map((position) => {
+      const user = usersById.get(position.user_id) ?? position.user;
+      const optionIndex = slices.findIndex((slice) => slice.id === position.option_id);
+      return {
+        id: position.user_id,
+        name: user?.display_name ?? 'Someone',
+        shortName: names.get(position.user_id) ?? 'Someone',
+        avatarUrl: user?.avatar_url ?? null,
+        optionLabel: slices[optionIndex]?.label ?? '',
+        optionIndex: Math.max(0, optionIndex),
+      };
+    });
+
+  // You stand for your own side. Nobody opens a bet to see who else is
+  // representing the thing they put themselves behind.
+  const faceOf = (index: number) =>
+    roster.find((person) => person.optionIndex === index && person.id === userId) ??
+    roster.find((person) => person.optionIndex === index) ??
+    null;
+
+  const pair: readonly [OddsSlice, OddsSlice] | null =
+    slices.length === 2 && slices[0] && slices[1] ? [slices[0], slices[1]] : null;
+  const faceA = faceOf(0);
+  const faceB = faceOf(1);
+  const ledger = history.data ?? [];
+
+  const stake = isForfeit(data)
+    ? null
+    : formatMoney(data.total_pot_agorot, data.group?.currency);
+  const posted = `Posted by ${isCreator ? 'you' : (names.get(data.creator_id) ?? creatorName)}`;
+  const state = isResolved
+    ? 'called'
+    : isCancelled
+      ? 'cancelled'
+      : data.status === 'locked'
+        ? 'locked'
+        : closes;
 
   /**
    * Like without re-reading the bet.
@@ -260,326 +322,219 @@ export default function BetDetailScreen() {
 
   return (
     <>
-      {/* No navigation bar.
-
-          The approved board runs the photo from the very top of the screen,
-          with the back button floating over it — the bet's own picture is the
-          header. An opaque bar above it would eat 100pt and put the group's
-          name on screen twice, since the hero already names it. */}
       <Stack.Screen options={{ headerShown: false }} />
-      <Screen ground="sunken">
+      <Screen>
         {/* The comment composer lives at the bottom of a long scroll, so
             without this the keyboard covers the thing you are typing into. */}
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           className="flex-1"
         >
+        <BackHeader
+          label={[data.group?.name, stake].filter(Boolean).join(' · ')}
+          onBack={goBack}
+        />
         <ScrollView
-          // With no navigation bar the media starts at y=0. A bet without one
-          // has to clear the floating back button itself.
-          contentContainerClassName="px-gutter"
-          // The media runs to the very top of the screen, as drawn. A bet
-          // without one has to clear the floating back button itself.
-          contentContainerStyle={{
-            paddingTop: media.length > 0 ? 0 : insets.top + 62,
-            paddingBottom: tabInset,
-          }}
+          contentContainerClassName="px-4"
+          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 16 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           refreshControl={
             <RefreshControl
               refreshing={bet.refreshing}
-              onRefresh={() => bet.reload()}
+              onRefresh={() => {
+                void bet.reload();
+                void history.reload({ silent: true });
+              }}
               tintColor={colors.textTertiary}
             />
           }
           showsVerticalScrollIndicator={false}
         >
           <ContentWidth>
-            {/* The bet, on its photo.
-
-                Everything that identifies it — the group, the question, the
-                pot and the countdown — sits on the picture with the three
-                actions, so the page below can start on the odds. That is one
-                whole line of vertical space bought back, and the money reads
-                while you are still looking at the thing it is about.
-
-                With no photo the same block draws on the page ground instead.
-                Half the bets in this app have no attachment, and a hero that
-                only works with one is a hero that works half the time. */}
-            <Animated.View
-              entering={FadeIn.duration(motion.duration.base)}
-              className={media.length > 0 ? '-mx-gutter mb-6' : 'mb-6 pt-2'}
-            >
-              <View className="relative">
-                {media.length > 0 && (
-                  <>
-                    {/* Double-tap to like, the gesture everyone already has in
-                        their fingers. It belongs *here* and not on the feed
-                        card: there, a single tap opens the bet, and waiting
-                        ~250ms to find out whether a second tap is coming would
-                        make every navigation in the app feel slow to buy one
-                        shortcut. */}
-                    <DoubleTapToLike enabled={!social.liked} onLike={() => void likeFromGesture()}>
-                      <BetMediaView media={media} active radius={0} className="h-[318px] w-full" />
-                    </DoubleTapToLike>
-                    {/* Explicit rgba stops: an eight-digit hex that does not
-                        truly reach zero leaves a hard seam across the photo. */}
-                    <LinearGradient
-                      colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0.08)', 'rgba(0,0,0,0.74)']}
-                      locations={[0, 0.34, 1]}
-                      pointerEvents="none"
-                      style={StyleSheet.absoluteFill}
-                    />
-                  </>
-                )}
-
-                <View
-                  className={
-                    media.length > 0 ? 'absolute inset-x-0 bottom-0 px-gutter pb-4' : ''
-                  }
-                >
-                  {isCreator && !isResolved && !isCancelled && (
-                    <View className="mb-3 flex-row">
-                      <View className="flex-row items-center gap-1.5 rounded-full bg-scrim px-2.5 py-1">
-                        <View className="h-1.5 w-1.5 rounded-full bg-brand" />
-                        <Text className="text-2xs font-bold tracking-wide text-on-media">
-                          YOURS
-                        </Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {/* Group, then who posted it. The status is already said by
-                      the countdown beside the pot, and a badge here put a
-                      coloured pill in front of the group's own name. */}
-                  <View className="flex-row items-center gap-2.5">
-                    {data.group?.avatar_url ? (
-                      <GroupFace
-                        avatarUrl={data.group.avatar_url}
-                        size={26}
-                        radius={999}
-                      />
-                    ) : null}
-                    <Text
-                      numberOfLines={1}
-                      className={`text-sm font-semibold ${
-                        media.length > 0 ? 'text-on-media' : 'text-primary'
-                      }`}
-                    >
-                      {data.group?.name ?? ''}
-                    </Text>
-                    {data.creator?.display_name && (
-                      <Text
-                        numberOfLines={1}
-                        className={`shrink text-sm ${
-                          media.length > 0 ? 'text-on-media-soft' : 'text-secondary'
-                        }`}
-                      >
-                        · {data.creator.display_name} posted this
-                      </Text>
-                    )}
-                  </View>
-
-                  <Text
-                    className={`mt-[13px] text-[25px] font-bold leading-[30px] tracking-[-0.7px] ${
-                      media.length > 0 ? 'text-on-media' : 'text-primary'
-                    }`}
-                  >
-                    {data.title}
-                  </Text>
-
-                  <View className="mt-[15px] flex-row items-end justify-between gap-3">
-                    <View className="flex-row items-center gap-3.5">
-                      {/* A forfeit reads as a sentence, so it takes the
-                          pot's place at a size a sentence can hold. */}
-                      {isForfeit(data) ? (
-                        <Text
-                          numberOfLines={2}
-                          className={`flex-1 text-callout font-semibold ${
-                            media.length > 0 ? 'text-on-media' : 'text-primary'
-                          }`}
-                        >
-                          {data.stake_text}
-                        </Text>
-                      ) : (
-                        <Money
-                          agorot={data.total_pot_agorot}
-                          currency={data.group?.currency}
-                          size="betPot"
-                          tone={media.length > 0 ? 'onMedia' : 'neutral'}
-                        />
-                      )}
-                      {countdown && !isResolved && !isCancelled && (
-                        <View className="flex-row items-center gap-1.5">
-                          <ClockIcon
-                            size={13}
-                            color={media.length > 0 ? colors.onMediaSoft : colors.textSecondary}
-                          />
-                          <Text
-                            className={`text-sm ${
-                              media.length > 0 ? 'text-on-media-soft' : 'text-secondary'
-                            }`}
-                          >
-                            {countdown.replace('Closes in ', '')}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-
-                    <BetActions
-                      gap={16}
-                      liked={social.liked}
-                      likeCount={social.likeCount}
-                      commentCount={social.commentCount}
-                      onToggleLike={toggleLike}
-                      onPressShare={() => {
-                        tap();
-                        // Swallowed: a share sheet the user dismissed is not
-                        // an error worth interrupting the bet for.
-                        void shareBet(betId, data.title, data.group?.name).catch(() => {});
-                      }}
-                      onMedia={media.length > 0}
-                    />
-                  </View>
+            <Animated.View entering={FadeIn.duration(motion.duration.base)}>
+              {media.length > 0 && (
+                // Double-tap to like, the gesture everyone already has in
+                // their fingers. It belongs *here* and not on the feed card:
+                // there a single tap opens the bet, and waiting to find out
+                // whether a second is coming would make every navigation in
+                // the app feel slow to buy one shortcut.
+                <View className="mt-2">
+                  <DoubleTapToLike enabled={!social.liked} onLike={() => void likeFromGesture()}>
+                    <BetMediaView media={media} active radius={20} className="h-[240px] w-full" />
+                  </DoubleTapToLike>
                 </View>
-              </View>
+              )}
 
+              <Text
+                accessibilityRole="header"
+                className="mt-2 text-[24px] font-bold leading-[29px] tracking-[-0.48px] text-primary"
+                style={media.length > 0 ? { marginTop: 16 } : undefined}
+              >
+                {data.title}
+              </Text>
+              <Text className="mt-[7px] text-sm text-secondary">
+                {state ? `${posted} · ${state}` : posted}
+              </Text>
+
+              {/* A forfeit is a sentence, so it cannot sit in the header beside
+                  the group's name the way a figure does. */}
+              {isForfeit(data) && (
+                <Text className="mt-2.5 text-callout font-semibold leading-[21px] text-primary">
+                  {data.stake_text}
+                </Text>
+              )}
               {data.description && (
-                <Text
-                  className={`mt-4 text-base leading-[22px] text-secondary ${
-                    media.length > 0 ? 'px-gutter' : ''
-                  }`}
-                >
+                <Text className="mt-2.5 text-subhead leading-[21px] text-secondary">
                   {data.description}
                 </Text>
               )}
             </Animated.View>
 
-            {/* The odds, with no option names: the labels are on the
-                cards directly below, in their own colour and on the thing you
-                press, so printing them here is the same two words twice. */}
-            <Animated.View entering={FadeInDown.delay(60).duration(motion.duration.base)}>
-              <OddsBar
-                slices={slices}
-                winningId={isResolved ? data.winning_option_id ?? null : null}
-                size="lg"
-                compact
-                showNames={false}
-                figurePx={28}
-                barPx={3}
-                gapPx={12}
-              />
+            <Animated.View
+              entering={FadeInDown.delay(60).duration(motion.duration.base)}
+              className="mt-[18px]"
+            >
+              {pair ? (
+                <VersusCard
+                  slices={pair}
+                  faces={[faceA, faceB]}
+                  entries={ledger}
+                  winningId={isResolved ? data.winning_option_id ?? null : null}
+                />
+              ) : (
+                <Panel className="p-4">
+                  <OddsBar
+                    slices={slices}
+                    winningId={isResolved ? data.winning_option_id ?? null : null}
+                    compact
+                    barPx={10}
+                    gapPx={12}
+                  />
+                </Panel>
+              )}
             </Animated.View>
 
             {actionError && (
-              <View className="mt-4">
+              <View className="mt-3">
                 <ErrorNotice message={actionError} />
               </View>
             )}
 
-            {/* One row of squares: the tap target and the roster in the same
-                object. See OptionCard for why these used to be two rows. */}
-            <Animated.View
-              entering={FadeInDown.delay(120).duration(motion.duration.base)}
-              className="mt-5 flex-row flex-wrap gap-2.5"
-            >
-              {slices.map((slice, index) => (
-                <OptionCard
-                  key={slice.id}
-                  label={slice.label}
-                  index={index}
-                  count={slices.length}
-                  selected={picked === slice.id}
-                  pressable={canJoin}
-                  disabled={busy}
-                  // Joining makes that option one bigger, so preview against
-                  // n+1 unless you are already on it. No preview once the bet
-                  // is closed — the number would be a promise nobody can take.
+            {pair && canJoin && (
+              <Animated.View entering={FadeInDown.delay(120).duration(motion.duration.base)}>
+                <View className="mt-3 flex-row gap-2">
+                  {pair.map((slice, index) => (
+                    <BackButton
+                      key={slice.id}
+                      label={slice.label}
+                      index={index}
+                      // Until you have picked, the first side is the solid one,
+                      // as drawn. After that the solid one is yours.
+                      filled={picked ? picked === slice.id : index === 0}
+                      selected={picked === slice.id}
+                      disabled={busy}
+                      onPress={() => void pickOption(slice.id)}
+                    />
+                  ))}
+                </View>
+                <PayoffLine
+                  slices={pair}
+                  picked={picked}
+                  potAgorot={isForfeit(data) ? null : data.total_pot_agorot}
                   currency={data.group?.currency}
-                  // No payoff line on a forfeit: there is no pot to divide,
-                  // and "+$0.00 each" is worse than saying nothing.
-                  shareAgorot={
-                    canJoin && !isForfeit(data)
-                      ? previewShareAgorot(
-                          data.total_pot_agorot,
-                          picked === slice.id ? slice.count : slice.count + 1
-                        )
-                      : null
-                  }
-                  won={isResolved ? data.winning_option_id === slice.id : null}
-                  people={(data.positions ?? [])
-                    .filter((p) => p.option_id === slice.id)
-                    .map((p) => ({
-                      id: p.user_id,
-                      name: usersById.get(p.user_id)?.display_name ?? 'Someone',
-                      avatarUrl: usersById.get(p.user_id)?.avatar_url ?? null,
-                    }))}
-                  onPress={() => void pickOption(slice.id)}
                 />
-              ))}
-            </Animated.View>
+              </Animated.View>
+            )}
 
-            {/* Yours to call, said where the sides are.
+            {/* Past two there is no "either end" to put a face at, so the
+                sides are squares: the tap target and its roster in one. */}
+            {!pair && (
+              <Animated.View
+                entering={FadeInDown.delay(120).duration(motion.duration.base)}
+                className="mt-3 flex-row flex-wrap gap-2.5"
+              >
+                {slices.map((slice, index) => (
+                  <OptionCard
+                    key={slice.id}
+                    label={slice.label}
+                    index={index}
+                    count={slices.length}
+                    selected={picked === slice.id}
+                    pressable={canJoin}
+                    disabled={busy}
+                    // Joining makes that option one bigger, so preview against
+                    // n+1 unless you are already on it. No preview once the bet
+                    // is closed — the number would be a promise nobody can take.
+                    currency={data.group?.currency}
+                    // No payoff line on a forfeit: there is no pot to divide,
+                    // and "+$0.00 each" is worse than saying nothing.
+                    shareAgorot={
+                      canJoin && !isForfeit(data)
+                        ? previewShareAgorot(
+                            data.total_pot_agorot,
+                            picked === slice.id ? slice.count : slice.count + 1
+                          )
+                        : null
+                    }
+                    won={isResolved ? data.winning_option_id === slice.id : null}
+                    people={roster.filter((person) => person.optionIndex === index)}
+                    onPress={() => void pickOption(slice.id)}
+                  />
+                ))}
+              </Animated.View>
+            )}
 
-                The creator's controls used to be a titled section at the foot
-                of the screen, under the comments — the furthest point from the
-                two options the decision is actually between. It is one row
-                now, directly below them, and pressing it asks which side was
-                right with those same two labels.
-
-                It was Spring Mint, on the reasoning that `brand` marks status
-                and calling a bet is a change of status. In the app that read
-                as a neon glow — mint text and mint rule over a green wash,
-                three greens in a row — and it sat beside two green-and-red
-                side buttons that mean something else entirely.
-
-                It is the accent now, which is the rule the rest of the app
-                already follows: blue carries every action, and for the
-                creator this is *the* action. The row shape is what keeps it
-                from being mistaken for a side — the two options are squares,
-                this is a full-width row with a disc and a chevron — rather
-                than the colour doing that job. */}
+            {/* Yours to call, said where the sides are, and asked with the
+                same two labels. Blue because it is an action, and a full-width
+                row with a chevron so it cannot be mistaken for a third side. */}
             {isCreator && !isResolved && !isCancelled && (
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel="Call this bet — pick the side that was right"
+                accessibilityLabel="Call this bet. Pick the side that was right."
                 disabled={busy}
                 scaleTo={0.985}
                 onPress={() => setCalling(true)}
-                className="mt-4 flex-row items-center gap-3 rounded-2xl border border-accent bg-accent-soft px-4 py-3.5"
+                style={{ borderRadius: 18 }}
+                className="mt-3 flex-row items-center gap-[11px] bg-accent-soft px-3.5 py-[13px]"
               >
-                <View className="h-[30px] w-[30px] items-center justify-center rounded-full bg-accent">
-                  <CheckIcon size={17} color={colors.accentInk} />
+                <View className="h-[30px] w-[30px] items-center justify-center rounded-[10px] bg-accent">
+                  <CheckIcon size={16} color={colors.accentInk} />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-subhead font-bold text-accent">Call it</Text>
-                  <Text className="mt-0.5 text-xs text-secondary">
-                    Pick the side that was right
-                  </Text>
+                  <Text className="text-[14px] font-bold text-accent">Call it</Text>
+                  <Text className="mt-px text-xs text-secondary">Pick the side that was right</Text>
                 </View>
-                <ChevronRightIcon size={16} color={colors.brand} />
+                <ChevronRightIcon size={16} color={colors.accent} />
               </PressableScale>
             )}
 
             {!canJoin && !isResolved && !isCancelled && (
-              <View className="mt-4 flex-row items-center gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3.5">
+              <Panel
+                style={{ borderRadius: 18 }}
+                className="mt-3 flex-row items-center gap-[11px] px-3.5 py-[13px]"
+              >
                 <LockIcon size={17} color={colors.textSecondary} />
-                <Text className="flex-1 text-subhead leading-5 text-secondary">
-                  {deadlinePassed
-                    ? 'The join deadline has passed — waiting on the creator to call it.'
-                    : 'This bet is locked. No more joining.'}
+                <Text className="flex-1 text-[14px] leading-5 text-secondary">
+                  {isCreator
+                    ? 'Nobody else can join. It is waiting on you.'
+                    : deadlinePassed
+                      ? `The deadline has passed. Waiting on ${creatorName} to call it.`
+                      : `Locked, no more joining. Waiting on ${creatorName} to call it.`}
                 </Text>
-              </View>
+              </Panel>
             )}
 
             {isCancelled && (
-              <View className="mt-4 flex-row items-center gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3.5">
+              <Panel
+                style={{ borderRadius: 18 }}
+                className="mt-3 flex-row items-center gap-[11px] px-3.5 py-[13px]"
+              >
                 <AlertIcon size={17} color={colors.textSecondary} />
-                <Text className="flex-1 text-subhead text-secondary">
+                <Text className="flex-1 text-[14px] leading-5 text-secondary">
                   This bet was cancelled. Nobody won and nobody owes anything.
                 </Text>
-              </View>
+              </Panel>
             )}
 
             {isResolved && (
@@ -598,6 +553,42 @@ export default function BetDetailScreen() {
                 onChanged={() => bet.reload({ silent: true })}
               />
             )}
+
+            <BetForm
+              people={roster}
+              leads={pair ? [faceA?.id, faceB?.id] : []}
+              you={
+                userId
+                  ? {
+                      id: userId,
+                      name: profile?.display_name ?? 'You',
+                      avatarUrl: profile?.avatar_url ?? null,
+                    }
+                  : null
+              }
+              optionCount={slices.length}
+              entries={ledger}
+              open={canJoin}
+            />
+
+            {pair && faceA && faceB && (
+              <MetBefore a={faceA} b={faceB} entries={ledger} currentUserId={userId} />
+            )}
+
+            <View className="mt-[22px] px-0.5">
+              <BetActions
+                liked={social.liked}
+                likeCount={social.likeCount}
+                commentCount={social.commentCount}
+                onToggleLike={toggleLike}
+                onPressShare={() => {
+                  tap();
+                  // Swallowed: a share sheet the user dismissed is not an
+                  // error worth interrupting the bet for.
+                  void shareBet(betId, data.title, data.group?.name).catch(() => {});
+                }}
+              />
+            </View>
 
             <BetComments
               betId={betId}
@@ -645,8 +636,8 @@ export default function BetDetailScreen() {
                 foot of the screen. */}
             {isCreator && !isResolved && !isCancelled && (
               <View className="mt-7">
-                <SectionTitle>You created this bet</SectionTitle>
-                <View className="rounded-3xl border border-hairline bg-surface p-4">
+                <SectionLabel>You created this bet</SectionLabel>
+                <Panel className="p-4">
                   <Text className="mb-4 text-sm leading-[18px] text-secondary">
                     Bets can&apos;t be edited — only locked, called or cancelled.
                   </Text>
@@ -667,16 +658,12 @@ export default function BetDetailScreen() {
                       onPress={confirmCancel}
                     />
                   </View>
-                </View>
+                </Panel>
               </View>
             )}
           </ContentWidth>
         </ScrollView>
         </KeyboardAvoidingView>
-
-        <DetailTopBar onBack={() => router.back()} onMedia={media.length > 0} />
-        <TabBarScrim />
-        <FloatingTabBar active="index" onSelect={(t) => router.navigate(t.href)} />
 
         {/* Which side was right, asked with the same two labels and the same
             two colours the options carry. Picking one here is the whole
@@ -743,7 +730,102 @@ export default function BetDetailScreen() {
 }
 
 /**
- * One square per outcome: the tap target *and* the roster of who is on it.
+ * One side of a two-sided bet, as a button.
+ *
+ * Solid or outlined, never tinted: there are two of them, one is always solid,
+ * and once you have picked it is the one you are on. Pressing your own side
+ * takes you back out, which the line underneath says.
+ */
+function BackButton({
+  label,
+  index,
+  filled,
+  selected,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  index: number;
+  filled: boolean;
+  selected: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  const scheme = useScheme();
+  const color = optionColor(index, 2, scheme);
+  const ink = filled ? optionInk(scheme) : color;
+
+  return (
+    <PressableScale
+      onPress={onPress}
+      disabled={disabled}
+      grow
+      scaleTo={0.96}
+      accessibilityRole="button"
+      accessibilityState={{ selected, disabled }}
+      accessibilityLabel={selected ? `Withdraw from ${label}` : `Back ${label}`}
+      style={{
+        height: 50,
+        borderRadius: 15,
+        borderWidth: 2,
+        borderColor: color,
+        backgroundColor: filled ? color : colors.surface,
+      }}
+      className={`flex-row items-center justify-center gap-1.5 px-3 ${
+        disabled ? 'opacity-60' : ''
+      }`}
+    >
+      {selected && <CheckIcon size={16} strokeWidth={2.4} color={ink} />}
+      <Text numberOfLines={1} style={{ color: ink }} className="shrink text-subhead font-bold">
+        {selected ? label : `Back ${label}`}
+      </Text>
+    </PressableScale>
+  );
+}
+
+/**
+ * What a side is worth, in one line under the two buttons.
+ *
+ * Joining makes a side one bigger, so the figure is worked out against that
+ * and not against today's headcount: it is what you would actually get.
+ */
+function PayoffLine({
+  slices,
+  picked,
+  potAgorot,
+  currency,
+}: {
+  slices: readonly [OddsSlice, OddsSlice];
+  picked: string | null;
+  /** Null on a forfeit: there is no pot to divide. */
+  potAgorot: number | null;
+  currency?: string | null;
+}) {
+  const [a, b] = slices;
+  const mine = slices.find((slice) => slice.id === picked);
+  const worth = (slice: OddsSlice, joined: boolean) =>
+    formatMoney(previewShareAgorot(potAgorot ?? 0, slice.count + (joined ? 0 : 1)), currency);
+
+  const line = mine
+    ? potAgorot === null
+      ? 'You are in. Tap your side again to pull out.'
+      : `You are in for ${worth(mine, true)}. Tap your side again to pull out.`
+    : potAgorot === null
+      ? null
+      : `${a.label} would pay you ${worth(a, false)}, ${b.label} ${worth(b, false)}.`;
+  if (!line) return null;
+
+  return (
+    <Text style={tabular} className="mt-2.5 px-2 text-center text-xs leading-4 text-secondary">
+      {line}
+    </Text>
+  );
+}
+
+/**
+ * One square per outcome, for a bet with three or more: the tap target *and*
+ * the roster of who is on it.
  *
  * There used to be two rows — a row of buttons to pick a side, then a second
  * row underneath listing who had picked what. Two rows of the same N squares,
@@ -846,14 +928,14 @@ function OptionCard({
   );
 
   // Two fill the row; three or more take half and wrap.
-  const sizing = { flexBasis: count === 2 ? 0 : '47%' as const, flexGrow: 1 };
+  const sizing = { flexBasis: count === 2 ? 0 : ('47%' as const), flexGrow: 1 };
 
   if (!pressable) {
     return (
       <View
         style={sizing}
         className={`h-[114px] rounded-[18px] border bg-surface px-[15px] pb-[13px] pt-[15px] ${
-          won === true ? 'border-positive' : 'border-hairline'
+          won === true ? 'border-positive' : 'border-card-edge'
         } ${dimmed ? 'opacity-60' : ''}`}
       >
         {body}
@@ -876,16 +958,24 @@ function OptionCard({
       // The side you are on is outlined *and* filled, in its own colour: a
       // 2pt rule alone over the same ground as the other square read as a
       // focus ring rather than as a choice already made.
+      //
+      // The whole box lives in this one object, radius included.
+      // `PressableScale` puts `style` on the pressable and `className` on the
+      // view inside it, so a border here with a radius in a class drew a
+      // square rule around a rounded card.
       style={{
         ...sizing,
+        height: 114,
+        borderRadius: 18,
         borderWidth: selected ? 2 : 1,
-        ...(selected
-          ? { borderColor: color, backgroundColor: optionSoftColor(index, count, scheme) }
-          : null),
+        borderColor: selected ? color : colors.cardEdge,
+        backgroundColor: selected
+          ? optionSoftColor(index, count, scheme)
+          : colors.surface,
       }}
-      className={`h-[114px] rounded-[18px] px-[15px] pb-[13px] pt-[15px] ${
-        selected ? '' : 'border-hairline bg-surface'
-      } ${disabled ? 'opacity-50' : ''}`}
+      className={`h-full w-full px-[15px] pb-[13px] pt-[15px] ${
+        disabled ? 'opacity-50' : ''
+      }`}
     >
       {body}
     </PressableScale>
@@ -934,8 +1024,8 @@ function ResolvedSummary({
 
   if (winners === 0) {
     return (
-      <Animated.View entering={FadeIn.delay(120).duration(motion.duration.slow)} className="mt-4">
-        <View className="flex-row items-center gap-3 rounded-3xl border border-hairline bg-surface px-4 py-4">
+      <Animated.View entering={FadeIn.delay(120).duration(motion.duration.slow)} className="mt-3">
+        <View className="flex-row items-center gap-3 rounded-[20px] border border-card-edge bg-surface px-4 py-4">
           <AlertIcon size={18} color={colors.textSecondary} />
           <View className="flex-1">
             <Text className="text-subhead font-semibold text-primary">
@@ -963,12 +1053,12 @@ function ResolvedSummary({
               .duration(motion.celebrate.duration)
               .dampingRatio(motion.celebrate.dampingRatio)
       }
-      className="mt-4"
+      className="mt-3"
     >
       <View
-        className={`items-center rounded-3xl border px-5 py-6 ${
+        className={`items-center rounded-[20px] border px-5 py-6 ${
           watchedOnly
-            ? 'border-hairline bg-surface'
+            ? 'border-card-edge bg-surface'
             : iWon
               ? 'border-positive bg-positive-soft'
               : 'border-negative bg-negative-soft'

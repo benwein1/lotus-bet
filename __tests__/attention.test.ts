@@ -3,6 +3,7 @@ import {
   countAttention,
   describeAttention,
   orderForViewer,
+  waitingLines,
   type AttentionBet,
 } from '@/lib/attention';
 
@@ -168,5 +169,48 @@ describe('orderForViewer', () => {
       { id: 'live', ...bet() },
     ];
     expect(orderForViewer(rows, '', NOW).map((r) => r.id)).toEqual(['live', 'closed']);
+  });
+});
+
+describe('waitingLines', () => {
+  const at = Date.parse('2026-06-01T12:00:00Z');
+  const inHours = (hours: number) => new Date(at + hours * 3_600_000).toISOString();
+  const open = (id: string, close_at: string | null, creator_id = 'noa') => ({
+    id,
+    status: 'open' as const,
+    close_at,
+    created_at: '2026-05-30T12:00:00Z',
+    creator_id,
+    positions: [],
+  });
+
+  it('names the deadline when there is one bet, and goes to it', () => {
+    expect(waitingLines([open('b1', inHours(6))], 'me', at)).toEqual([
+      {
+        kind: 'answer',
+        betId: 'b1',
+        text: 'One bet closes in 6 hours and you have not picked',
+      },
+    ]);
+  });
+
+  it('is one sentence for several, led by the soonest', () => {
+    const [line] = waitingLines([open('b1', null), open('b2', inHours(72)), open('b3', inHours(1))], 'me', at);
+    expect(line).toEqual({
+      kind: 'answer',
+      betId: null,
+      text: 'Three bets are waiting on your side, and the first closes in 1 hour',
+    });
+  });
+
+  it('counts the ones only you can call', () => {
+    const mine = [open('b1', inHours(-1), 'me'), open('b2', inHours(-2), 'me')];
+    expect(waitingLines(mine, 'me', at)).toEqual([
+      { kind: 'call', betId: null, text: 'Two of yours are waiting on you to call them' },
+    ]);
+  });
+
+  it('is empty when nothing is', () => {
+    expect(waitingLines([], 'me', at)).toEqual([]);
   });
 });

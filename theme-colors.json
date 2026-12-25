@@ -39,7 +39,17 @@
     "onMediaFaint": "rgba(255, 255, 255, 0.55)",
     "markFrom": "#22B573",
     "markTo": "#2E92FF",
-    "markInk": "#04140A"
+    "markInk": "#04140A",
+    "coverBlue": "#086CD0",
+    "coverDeep": "#0A5AAF",
+    "coverGreen": "#187E42",
+    "coverRed": "#C7262C",
+    "coverMint": "#22B573",
+    "coverSand": "#E6E0D2",
+    "cardEdge": "rgba(0, 0, 0, 0)",
+    "divider": "#EDE8DC",
+    "positiveMuted": "#A9DCC0",
+    "negativeMuted": "#F2B8B8"
   },
   "dark": {
     "canvas": "#000000",
@@ -81,6 +91,16 @@
     "onMediaFaint": "rgba(255, 255, 255, 0.55)",
     "markFrom": "#22B573",
     "markTo": "#2E92FF",
-    "markInk": "#04140A"
+    "markInk": "#04140A",
+    "coverBlue": "#086CD0",
+    "coverDeep": "#0A5AAF",
+    "coverGreen": "#187E42",
+    "coverRed": "#C7262C",
+    "coverMint": "#22B573",
+    "coverSand": "#E6E0D2",
+    "cardEdge": "#26262D",
+    "divider": "#26262D",
+    "positiveMuted": "#1C6B40",
+    "negativeMuted": "#7A2E31"
   }
 }

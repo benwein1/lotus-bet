@@ -82,6 +82,25 @@ export function betShareMessage(title: string, groupName?: string | null): strin
   return `"${question}" — a bet${where} on Betta. What do you reckon?`;
 }
 
+/** Where one group's settle-up lives. The same shape as `betUrl`. */
+export function settleUrl(groupId: string, targets: LinkTargets): string {
+  const path = `group/${encodeURIComponent(groupId.trim())}/settle`;
+  return targets.webOrigin
+    ? `${stripTrailingSlash(targets.webOrigin)}/${path}`
+    : `${targets.scheme}://${path}`;
+}
+
+/**
+ * What a reminder says.
+ *
+ * Written the way somebody would actually type it, because it goes out under
+ * their name: the app fills in a message box and the person presses send. The
+ * amount is in it so nobody has to open anything to find out what it is about.
+ */
+export function reminderMessage(firstName: string, amount: string, groupName: string): string {
+  return `Hey ${firstName.trim()}, you're ${amount} down to me in ${groupName.trim()}. Square it when you get a minute?`;
+}
+
 /**
  * What goes in the message box above the link.
  *

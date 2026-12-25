@@ -116,6 +116,24 @@ export function PlusIcon(props: IconProps) {
   );
 }
 
+/** Points from who pays to who is paid. */
+export function ArrowRightIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <Path d="M4 12h15M14 7l5 5-5 5" />
+    </Icon>
+  );
+}
+
+/** A run of days with something in every one of them. */
+export function FlameIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <Path d="M12 3c3 3.4 5 6.2 5 9a5 5 0 0 1-10 0c0-1.5.6-2.8 1.6-4.2.5 1.1 1.2 1.8 2 2 .3-2.3-.1-4.4 1.4-6.8z" />
+    </Icon>
+  );
+}
+
 export function ChevronRightIcon(props: IconProps) {
   return (
     <Icon {...props}>

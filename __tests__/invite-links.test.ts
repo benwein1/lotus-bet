@@ -6,6 +6,8 @@ import {
   inviteMessage,
   inviteShareText,
   inviteUrl,
+  reminderMessage,
+  settleUrl,
 } from '../src/lib/invite-links';
 
 const WEB = { webOrigin: 'https://betta.example.com', scheme: 'betta' };
@@ -153,5 +155,22 @@ describe('betShareMessage', () => {
 
   it('does not interpolate the URL — the share sheet takes it separately', () => {
     expect(betShareMessage('Q', 'G')).not.toContain('http');
+  });
+});
+
+describe('settleUrl', () => {
+  it('points at the settle-up screen on the web and on the scheme', () => {
+    expect(settleUrl('g1', { webOrigin: 'https://betta.example.dev/', scheme: 'betta' })).toBe(
+      'https://betta.example.dev/group/g1/settle'
+    );
+    expect(settleUrl('g1', { webOrigin: null, scheme: 'betta' })).toBe('betta://group/g1/settle');
+  });
+});
+
+describe('reminderMessage', () => {
+  it('names the person, the amount and the group', () => {
+    expect(reminderMessage('Noa', '$20', 'Sunday Run Club')).toBe(
+      "Hey Noa, you're $20 down to me in Sunday Run Club. Square it when you get a minute?"
+    );
   });
 });

@@ -1,11 +1,13 @@
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
+import { NetChart } from '@/components/net-chart';
+import { Money } from '@/components/ui';
 import { formatMoney } from '@/lib/currency';
 import type { ChartSeries } from '@/lib/profile-chart';
 import type { MyStatsRow } from '@/lib/database.types';
 
 /**
- * Everything the chart is a summary of.
+ * Everything the profile's eight weeks are a summary of.
  *
  * A sheet rather than a screen: it is a detail of the thing you pressed, you
  * are going straight back, and a push would put a header and a back button in
@@ -32,6 +34,7 @@ export function StatsSheet({
   const lost = stats?.bets_lost ?? 0;
   const decided = won + lost;
   const rate = decided > 0 ? Math.round((won / decided) * 100) : null;
+  const { width } = useWindowDimensions();
 
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
@@ -40,7 +43,20 @@ export function StatsSheet({
           <View className="mb-5 h-1 w-9 self-center rounded-full bg-hairline-strong" />
           <Text className="text-2xl font-bold text-primary">Your record</Text>
 
-          <ScrollView showsVerticalScrollIndicator={false} className="mt-5">
+          <ScrollView showsVerticalScrollIndicator={false} className="mt-4">
+            <Money agorot={series.net} currency={series.currency} size="net" sign />
+            <View className="mb-6 mt-3">
+              {/* The sheet is as wide as the screen, less its own gutters. */}
+              <NetChart
+                series={series}
+                width={width - 40}
+                label={`Your running total over ${series.count} settled bets, now ${formatMoney(
+                  series.net,
+                  series.currency
+                )}`}
+              />
+            </View>
+
             <View className="flex-row gap-3">
               <Card value={String(won)} label="won" tone="positive" />
               <Card value={String(lost)} label="lost" tone="negative" />

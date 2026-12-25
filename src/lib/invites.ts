@@ -16,6 +16,8 @@ import {
   betShareMessage,
   betUrl,
   inviteShareText,
+  reminderMessage,
+  settleUrl,
   type LinkTargets,
 } from './invite-links';
 
@@ -58,6 +60,8 @@ export function passwordResetRedirectTo(): string {
 export interface ShareResult {
   /** False when the user backed out of the sheet without picking anything. */
   shared: boolean;
+  /** True when there was no sheet to open and the text went to the clipboard. */
+  copied?: boolean;
 }
 
 /**
@@ -124,9 +128,52 @@ export async function shareBet(
   title: string,
   groupName?: string | null
 ): Promise<ShareResult> {
-  const url = betUrl(betId, linkTargets());
-  const text = betShareMessage(title, groupName);
+  return openShareSheet({
+    text: betShareMessage(title, groupName),
+    url: betUrl(betId, linkTargets()),
+    subject: 'A bet on Betta',
+    dialogTitle: 'Share this bet',
+  });
+}
 
+/**
+ * Remind somebody what they owe you, in their own chat with you.
+ *
+ * It opens the share sheet with the message written rather than sending
+ * anything: asking a friend for money is a thing a person does, and the app
+ * doing it for you with a push would land as a bill.
+ */
+export async function remindToPay({
+  groupId,
+  groupName,
+  firstName,
+  amount,
+}: {
+  groupId: string;
+  groupName: string;
+  firstName: string;
+  /** Already formatted, in the group's own currency. */
+  amount: string;
+}): Promise<ShareResult> {
+  return openShareSheet({
+    text: reminderMessage(firstName, amount, groupName),
+    url: settleUrl(groupId, linkTargets()),
+    subject: `Settling up in ${groupName}`,
+    dialogTitle: `Remind ${firstName}`,
+  });
+}
+
+async function openShareSheet({
+  text,
+  url,
+  subject,
+  dialogTitle,
+}: {
+  text: string;
+  url: string;
+  subject: string;
+  dialogTitle: string;
+}): Promise<ShareResult> {
   if (Platform.OS === 'web') {
     const nav = typeof navigator === 'undefined' ? undefined : navigator;
     if (nav?.share) {
@@ -142,10 +189,7 @@ export async function shareBet(
     if (nav?.clipboard) {
       try {
         await nav.clipboard.writeText(`${text}\n\n${url}`);
-        // Copying is the honest desktop outcome, and the caller only
-        // needs to know something happened — `ShareResult` carries one
-        // flag on purpose, and `shareInvite` reports the same way.
-        return { shared: true };
+        return { shared: true, copied: true };
       } catch {
         return { shared: false };
       }
@@ -155,7 +199,7 @@ export async function shareBet(
 
   const result = await Share.share(
     Platform.OS === 'ios' ? { message: text, url } : { message: `${text}\n\n${url}` },
-    { subject: 'A bet on Betta', dialogTitle: 'Share this bet' }
+    { subject, dialogTitle }
   );
 
   return { shared: result.action === Share.sharedAction };

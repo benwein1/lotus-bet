@@ -1,0 +1,313 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  RefreshControl,
+  ScrollView,
+  useWindowDimensions,
+  View,
+  type RefreshControlProps,
+} from 'react-native';
+
+import Animated, {
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from '@/components/animated';
+import { Pager } from '@/components/pager';
+import type { PagerHandle } from '@/components/pager-types';
+import { ContentWidth } from '@/components/screen';
+import { UnderlineTabs } from '@/components/underline-tabs';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { useColors } from '@/providers/theme-provider';
+
+/**
+ * A header, a tab row that sticks, and pages that move with the finger.
+ *
+ * Group detail's shape: a short header, and four lists that each remember
+ * their own place. Profile has the opposite proportions, a header taller than
+ * most of its pages, and uses `scroll-tabs.tsx` instead.
+ *
+ * **Three things move independently, and that separation is the point.** The
+ * pager moves *horizontally* and nothing else does, so changing tabs cannot
+ * drag the header or the tab row sideways. The header moves *vertically*, out
+ * of the way as you scroll, because a screen that spends that permanently has less
+ * room for the list under it. The tab row moves
+ * vertically only until it reaches the top, and then stays.
+ *
+ * The header is drawn over the pages rather than inside them, so a drag that
+ * starts on it does not scroll. That is fine at a hundred points and is the
+ * reason a tall header must not use this.
+ */
+export function TabPager<T extends string>({
+  tabs,
+  value,
+  onChange,
+  header,
+  renderPage,
+  bottomInset = 0,
+  stickyTop = 0,
+  refreshing = false,
+  onRefresh,
+}: {
+  tabs: { key: T; label: string }[];
+  value: T;
+  onChange: (key: T) => void;
+  /** Scrolls away vertically; never moves horizontally. */
+  header: React.ReactNode;
+  /** One page per tab. Each gets its own vertical scroll. */
+  renderPage: (key: T, index: number) => React.ReactNode;
+  /** Room for the floating tab bar, from `useTabBarInset()`. */
+  bottomInset?: number;
+  /**
+   * How much to leave above the tab row once it has come to rest.
+   *
+   * Group detail floats a `DetailTopBar` over its top at a higher `zIndex`,
+   * so a row that collapsed all the way to zero would end up underneath the
+   * back chevron.
+   */
+  stickyTop?: number;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+}) {
+  const colors = useColors();
+  const reduced = useReducedMotion();
+  const { height: viewport } = useWindowDimensions();
+
+  const pager = useRef<PagerHandle>(null);
+  const index = Math.max(
+    0,
+    tabs.findIndex((tab) => tab.key === value)
+  );
+
+  // Where the pager is, as a fractional tab index — 1.5 is halfway between the
+  // second and third tabs. Written on the UI thread from the pager's own
+  // scroll, because a JS callback per frame arrives late and the ramp would
+  // visibly trail the content it is describing.
+  const progress = useSharedValue(index);
+
+  // How far the active page has scrolled, and so how far the header has
+  // travelled up. One value rather than one per page: the header is a single
+  // object and must not jump when the pager settles on a neighbour.
+  const scrollY = useSharedValue(0);
+  const active = useSharedValue(index);
+
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const [tabsHeight, setTabsHeight] = useState(0);
+  const topInset = headerHeight + tabsHeight;
+  // How far the header may travel: all of its own height, less whatever has
+  // to stay clear at the top.
+  const collapse = Math.max(0, headerHeight - stickyTop);
+
+  // Each page registers itself so a neighbour can be brought level with the
+  // active one before it slides into view.
+  const pages = useRef<Record<number, PageHandle>>({});
+  const register = useCallback((i: number, handle: PageHandle | null) => {
+    if (handle) pages.current[i] = handle;
+    else delete pages.current[i];
+  }, []);
+
+  /**
+   * Bring the other pages level with this one, so the header does not drop
+   * back down when the pager settles somewhere new.
+   *
+   * Only pages *behind* the current collapse are moved. One already scrolled
+   * further keeps its place — losing where somebody had read to is worse than
+   * a header that is already out of the way staying there.
+   */
+  const levelPages = useCallback(() => {
+    if (!collapse) return;
+    const collapsed = Math.min(scrollY.value, collapse);
+    Object.entries(pages.current).forEach(([key, page]) => {
+      if (Number(key) === active.value) return;
+      if (page.offset() < collapsed) page.scrollTo(collapsed);
+    });
+  }, [active, collapse, scrollY]);
+
+  const settle = useCallback(
+    (next: number) => {
+      active.value = next;
+      const key = tabs[next]?.key;
+      if (key !== undefined && key !== value) onChange(key);
+    },
+    [active, onChange, tabs, value]
+  );
+
+  // Which page the pager is actually showing. `value` can also change from
+  // outside — a screen restoring a tab, say — and only a genuine mismatch
+  // should move the pager, or every settle would bounce it back.
+  const shown = useRef(index);
+
+  const goTo = useCallback(
+    (next: number) => {
+      // Level first, then move: the destination has to be in the right place
+      // before it slides in, or it arrives and then corrects itself.
+      levelPages();
+      shown.current = next;
+      // Motion is neutralised rather than removed: the page still changes, it
+      // just stops travelling to get there.
+      pager.current?.goTo(next, !reduced);
+      // The pager reports `onPageSelected` for a programmatic move too, but
+      // only on arrival. Settling now keeps the label and the ramp from
+      // waiting out the animation.
+      settle(next);
+    },
+    [levelPages, reduced, settle]
+  );
+
+  useEffect(() => {
+    if (shown.current === index) return;
+    shown.current = index;
+    pager.current?.goTo(index, true);
+    active.value = index;
+  }, [active, index]);
+
+  const headerStyle = useAnimatedStyle(() => ({
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 2,
+    // The header slides over the pages, so it needs a ground of its own.
+    backgroundColor: colors.canvas,
+    // Up by as much as has been scrolled and no further than `collapse`,
+    // which is what leaves the tab row resting at the top.
+    transform: [{ translateY: -Math.min(scrollY.value, collapse) }],
+  }));
+
+  return (
+    <View className="flex-1">
+      <Pager
+        ref={pager}
+        initialIndex={index}
+        progress={progress}
+        // Until the header has been measured the pages have no top inset, and
+        // showing them would mean one frame of content under the header
+        // followed by a jump. It is measured on the first layout pass.
+        style={{ flex: 1, opacity: topInset ? 1 : 0 }}
+        onSettled={(next) => {
+          shown.current = next;
+          settle(next);
+        }}
+        // The one moment worth levelling on: a gesture has started, but no
+        // neighbour is meaningfully visible yet.
+        onGestureStart={levelPages}
+      >
+        {tabs.map((tab, i) => (
+          <Page
+            key={tab.key}
+            index={i}
+            active={active}
+            scrollY={scrollY}
+            register={register}
+            topInset={topInset}
+            bottomInset={bottomInset}
+            // Every page must be able to scroll the header away, or the header
+            // pops back down on a tab whose content is short.
+            minHeight={viewport + collapse}
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  tintColor={colors.textTertiary}
+                  // Otherwise the spinner comes down behind the header.
+                  progressViewOffset={topInset}
+                />
+              ) : undefined
+            }
+          >
+            {renderPage(tab.key, i)}
+          </Page>
+        ))}
+      </Pager>
+
+      {/* After the pager in paint order as well as above it in `zIndex`, so it
+          sits over the content on every platform. */}
+      <Animated.View style={headerStyle}>
+        <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>{header}</View>
+        <View onLayout={(e) => setTabsHeight(e.nativeEvent.layout.height)} className="pt-[18px]">
+          <ContentWidth className="px-gutter">
+            <UnderlineTabs
+              tabs={tabs}
+              value={value}
+              progress={progress}
+              onChange={(key) => {
+                const next = tabs.findIndex((tab) => tab.key === key);
+                if (next >= 0) goTo(next);
+              }}
+            />
+          </ContentWidth>
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+interface PageHandle {
+  /** This page's offset, read from JS when levelling. */
+  offset: () => number;
+  scrollTo: (y: number) => void;
+}
+
+/**
+ * One page's vertical scroll.
+ *
+ * Its own component so it can own its own scroll handler: that handler has to
+ * run on the UI thread to keep the header smooth, and a hook cannot be called
+ * in a loop over the tabs.
+ */
+function Page({
+  index,
+  active,
+  scrollY,
+  register,
+  topInset,
+  bottomInset,
+  minHeight,
+  refreshControl,
+  children,
+}: {
+  index: number;
+  active: SharedValue<number>;
+  scrollY: SharedValue<number>;
+  register: (i: number, handle: PageHandle | null) => void;
+  topInset: number;
+  bottomInset: number;
+  minHeight: number;
+  refreshControl?: React.ReactElement<RefreshControlProps>;
+  children: React.ReactNode;
+}) {
+  const own = useSharedValue(0);
+
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      own.value = e.contentOffset.y;
+      // Only the page somebody is looking at drives the header. Without this
+      // guard a levelling scroll on a neighbour would move it.
+      if (active.value === index) scrollY.value = e.contentOffset.y;
+    },
+  });
+
+  return (
+    <Animated.ScrollView
+      ref={(node: ScrollView | null) =>
+        register(
+          index,
+          node
+            ? {
+                offset: () => own.value,
+                scrollTo: (y) => node.scrollTo({ y, animated: false }),
+              }
+            : null
+        )
+      }
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      refreshControl={refreshControl}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ paddingTop: topInset, paddingBottom: bottomInset, minHeight }}
+    >
+      {children}
+    </Animated.ScrollView>
+  );
+}

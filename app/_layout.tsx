@@ -7,12 +7,10 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AnimatedSplash } from '@/components/animated-splash';
-import { DemoEntry } from '@/components/demo-entry';
 import { AppMark } from '@/components/app-mark';
 import { ChevronLeftIcon } from '@/components/icons';
 import { Screen } from '@/components/screen';
 import { PressableScale } from '@/components/ui';
-import { isDemoMode } from '@/lib/demo';
 import { takePendingInvite } from '@/lib/invites';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
@@ -73,7 +71,7 @@ function RootNavigator() {
   // Single redirect gate: signed out -> (auth), signed in without a name ->
   // profile setup, otherwise -> tabs.
   useEffect(() => {
-    if (loading || (!isSupabaseConfigured && !isDemoMode())) return;
+    if (loading || !isSupabaseConfigured) return;
 
     // `segments` is a typed tuple under typedRoutes; compare it as plain strings.
     const path = segments as readonly string[];
@@ -155,8 +153,10 @@ function RootNavigator() {
           screen that has already joined you is a caption for the wrong moment. */}
       <Stack.Screen name="join/[token]" options={{ headerShown: false }} />
       <Stack.Screen name="group/[id]/new-bet" options={modalOptions('New bet')} />
-      <Stack.Screen name="group/[id]/settle" options={{ title: 'Settle up' }} />
-      <Stack.Screen name="bet/[id]" options={{ title: '' }} />
+      {/* These two draw their own back button, so the native bar is off from
+          the first frame rather than flashing up while they load. */}
+      <Stack.Screen name="group/[id]/settle" options={{ headerShown: false }} />
+      <Stack.Screen name="bet/[id]" options={{ headerShown: false }} />
       {/* Pushed rather than presented as a sheet: it is a decision with a lot
           to read, and a sheet invites dismissing it by reflex. */}
       {/* Pushed rather than a tab, so it takes the whole screen with no
@@ -221,10 +221,6 @@ function SetupRequired() {
         <Text className="font-semibold text-accent">.env</Text>, fill in your Supabase URL and
         anon key, then restart the dev server.
       </Text>
-
-      <View className="mt-4">
-        <DemoEntry />
-      </View>
     </Screen>
   );
 }

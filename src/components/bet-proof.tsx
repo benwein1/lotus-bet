@@ -9,7 +9,7 @@ import {
   Button,
   ErrorNotice,
   PressableScale,
-  SectionTitle,
+  SectionLabel,
   useConfirm,
 } from '@/components/ui';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
@@ -105,19 +105,19 @@ export function BetProof({
   if (proof.length === 0 && !canAdd) return null;
 
   return (
-    <View className="mt-7">
-      <SectionTitle>
+    <View className="mt-[22px]">
+      <SectionLabel>
         {proof.length === 0
           ? 'Proof of outcome'
           : proof.length === 1
             ? '1 piece of proof'
             : `${proof.length} pieces of proof`}
-      </SectionTitle>
+      </SectionLabel>
 
       {error && <ErrorNotice message={error} />}
 
       {proof.length === 0 ? (
-        <View className="items-center gap-2 rounded-3xl border border-hairline bg-surface px-6 py-8">
+        <View className="items-center gap-2 rounded-[20px] border border-card-edge bg-surface px-6 py-7">
           <PhotoIcon size={22} color={colors.textTertiary} />
           <Text className="text-center text-sm leading-5 text-secondary">
             Settle it for good. Add the photo or clip that shows how it went.
@@ -137,7 +137,7 @@ export function BetProof({
                 entering={reduced ? undefined : FadeIn.delay(Math.min(index, 5) * 40)}
               >
                 <View className="w-56">
-                  <View className="overflow-hidden rounded-3xl border border-hairline">
+                  <View className="overflow-hidden rounded-[20px] border border-card-edge">
                     <BetMediaView media={[item]} active={false} className="h-56 w-full" />
                   </View>
 

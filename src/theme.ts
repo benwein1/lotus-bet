@@ -133,6 +133,15 @@ export function optionSoftColor(index: number, count: number, scheme: ColorSchem
   return hexWithAlpha(hex, scheme === 'dark' ? 0.22 : 0.12);
 }
 
+/**
+ * What reads on an option's own solid colour. The ramps are dark in light mode
+ * and bright in dark mode, so the ink flips with the scheme rather than with
+ * the option.
+ */
+export function optionInk(scheme: ColorScheme): string {
+  return palettes[scheme].sideAInk;
+}
+
 /** `#RRGGBB` plus an alpha, as `rgba()`. Unknown input is returned unchanged. */
 function hexWithAlpha(hex: string, alpha: number): string {
   const match = /^#([0-9a-f]{6})$/i.exec(hex);
@@ -170,27 +179,30 @@ const OPTION_RAMP_ON_MEDIA = [
 ] as const;
 
 /**
- * Deterministic accent per person, so the same face is the same colour on
- * every screen. Two variants because a tint that reads on white disappears on
- * black, and vice versa.
+ * Deterministic colour per person, so the same face is the same colour on
+ * every screen.
+ *
+ * Solid, not a tint. Most people never upload a photo, so initials are most of
+ * the faces in the app, and a pale disc reads as a placeholder where a solid
+ * one reads as somebody. They are the cover grounds plus one grey, and the
+ * same in both schemes for the reason the covers are: the ink on top is fixed,
+ * so the ground is too. Mint takes dark ink — white on it is 2.6:1.
  */
-const AVATAR_HUES = [
-  { light: { bg: '#E7EEFF', fg: '#2C5BD6' }, dark: { bg: '#152139', fg: '#8FB4FF' } },
-  { light: { bg: '#E2F5F0', fg: '#137A64' }, dark: { bg: '#0E2A26', fg: '#5FD9C0' } },
-  { light: { bg: '#FDECE2', fg: '#B75A1E' }, dark: { bg: '#2E1C11', fg: '#FFA96B' } },
-  { light: { bg: '#E8F3E4', fg: '#3C7A2E' }, dark: { bg: '#152614', fg: '#7FD46A' } },
-  { light: { bg: '#FCE8EE', fg: '#B93A5C' }, dark: { bg: '#2C141C', fg: '#FF9DBA' } },
-  { light: { bg: '#EDE9FC', fg: '#5B45C4' }, dark: { bg: '#1D1730', fg: '#B9A6FF' } },
-  { light: { bg: '#E4F1FA', fg: '#20698F' }, dark: { bg: '#0F2430', fg: '#78C7EE' } },
-  { light: { bg: '#F6EDDC', fg: '#8A6516' }, dark: { bg: '#26200F', fg: '#E2C36B' } },
+const AVATAR_GROUNDS = [
+  { bg: '#086CD0', fg: '#FFFFFF' },
+  { bg: '#0A5AAF', fg: '#FFFFFF' },
+  { bg: '#66666C', fg: '#FFFFFF' },
+  { bg: '#187E42', fg: '#FFFFFF' },
+  { bg: '#C7262C', fg: '#FFFFFF' },
+  { bg: '#22B573', fg: '#04140A' },
 ] as const;
 
-export function avatarColors(seed: string, scheme: ColorScheme): { bg: string; fg: string } {
+export function avatarColors(seed: string): { bg: string; fg: string } {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) {
     hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   }
-  return AVATAR_HUES[hash % AVATAR_HUES.length]![scheme];
+  return AVATAR_GROUNDS[hash % AVATAR_GROUNDS.length]!;
 }
 
 /**

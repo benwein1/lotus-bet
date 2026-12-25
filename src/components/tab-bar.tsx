@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from '@/components/animated';
@@ -10,7 +10,7 @@ import { useAttentionCount } from '@/lib/attention-store';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { TAB_BAR_HEIGHT } from '@/hooks/use-tab-bar-inset';
 import { useColors } from '@/providers/theme-provider';
-import { elevation, motion } from '@/theme';
+import { motion } from '@/theme';
 
 /** The three destinations, in bar order. Route names, as the navigator has them. */
 export type TabName = 'index' | 'groups' | 'profile';
@@ -28,14 +28,12 @@ export const TABS: {
 ];
 
 /**
- * The floating pill, on its own.
+ * The floating bar, on its own.
  *
- * It is a component rather than part of the tabs layout because the approved
- * design keeps it on the pushed screens too — a bet and a group both draw it,
- * with the tab you came from still lit. That is the platform's own behaviour
- * (a pushed view controller keeps its tab bar) and it means the bar has two
- * callers, so it cannot live inside the navigator that happens to be one of
- * them.
+ * It is a component rather than part of the tabs layout because the group
+ * screen keeps it too, with the tab you came from still lit. The bet and
+ * settle-up screens do not: each is one job with a back button, and the bar
+ * would sit over the thing you came to do.
  */
 export function FloatingTabBar({
   active,
@@ -50,13 +48,29 @@ export function FloatingTabBar({
   return (
     <View
       pointerEvents="box-none"
-      style={{ paddingBottom: Math.max(insets.bottom, 14) }}
-      className="absolute inset-x-0 bottom-0 items-center px-gutter"
+      style={{ paddingBottom: Math.max(insets.bottom, 16) }}
+      className="absolute inset-x-0 bottom-0 items-center px-4"
     >
+      {/* The fade belongs to the bar, not to the screen.
+          It used to be a separate export that each screen mounted for itself,
+          and only the two pushed screens ever did — so on the three tabs the
+          last row of a list simply ended underneath the blur. Drawing it here
+          means every screen that has the bar has the fade, and none of them
+          has to remember. */}
+      <TabBarScrim />
+
+      {/* No drop shadow, as drawn. The bar reads as floating from the blur,
+          the lit `chrome-edge` and the fade above it — and a black shadow at
+          28px is invisible against the dark canvas while printing a grey
+          smudge around the bar on the light one, which is the one scheme
+          where it was doing anything at all. */}
       <Glass
         intensity={Platform.OS === 'web' ? 24 : 60}
-        style={[elevation.floating, { height: TAB_BAR_HEIGHT }]}
-        className="flex-row items-center gap-1 rounded-full p-[7px]"
+        // Radius in `style` with the height, so one object describes the box.
+        // The width is capped at the app's content measure: a bar the full
+        // width of a tablet puts its three icons a hand-span apart.
+        style={{ height: TAB_BAR_HEIGHT, borderRadius: 22, width: '100%', maxWidth: 528 }}
+        className="flex-row items-center justify-around px-2"
       >
         {TABS.map((tab) => (
           <TabButton
@@ -88,7 +102,7 @@ export function FloatingTabBar({
  * `rgba()` stops rather than an eight-digit hex, which does not reliably reach
  * zero and leaves a seam.
  */
-export function TabBarScrim() {
+function TabBarScrim() {
   const colors = useColors();
 
   return (
@@ -107,14 +121,9 @@ export function TabBarScrim() {
  * something closer to a control than a strip. The label survives as the
  * accessibility name, which is the only place it was doing real work.
  *
- * The selected tab is filled with the mark's own green-to-blue ramp rather
- * than with `accent-soft`. It is the one place the logo's colour appears in
- * the chrome, and it says "you are here" without spending the accent, which
- * every other control in the app needs to mean "press this".
- *
- * `markInk` rather than a scheme colour on the glyph: the ramp is the same
- * drawing in both schemes, so what reads on it does not follow the scheme
- * either — white would fail against the blue end in either one.
+ * The tab you are on is the accent and nothing more. It used to be a pill
+ * filled with the mark's ramp, which made the bar the loudest thing on every
+ * screen it floats over.
  */
 function TabButton({
   label,
@@ -161,40 +170,26 @@ function TabButton({
         onResponderTerminate={() => {
           press.value = withSpring(1, motion.press);
         }}
-        className="h-[42px] w-[58px] items-center justify-center overflow-hidden rounded-full"
+        className="h-[46px] w-[72px] items-center justify-center"
       >
-        {focused && (
-          <LinearGradient
-            colors={[colors.markFrom, colors.markTo]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-        )}
-        {/* The glyph needs its own `zIndex`, and this is not belt-and-braces.
-            On the web the gradient is an absolutely positioned div and the
-            icon's svg is static content, and CSS paints positioned boxes above
-            static ones whatever the DOM order — so the fill covered the glyph
-            completely and the selected tab was a blank green pill. React
-            Native paints in child order and never showed it. */}
-        <View style={{ zIndex: 1 }}>
-          <Icon
-            size={24}
-            active={focused}
-            color={focused ? colors.markInk : colors.textSecondary}
-          />
-          {/* A dot, not a number. The count is already a sentence at the top
-              of the feed; here it only has to say "there is something". A
+        <View>
+          <Icon size={24} color={focused ? colors.accent : colors.textSecondary} />
+          {/* A dot, not a number. The bell on the feed opens the list itself;
+              here it only has to say "there is something". A
               numeral at this size is a two-character label on a 24pt glyph,
               which is unreadable and makes the bar look like a dashboard.
 
               Positioned over the glyph's own box rather than the button's, so
-              it sits on the icon at any tab width. `zIndex` for the same
-              reason the glyph needs one — see the note above. */}
+              it sits on the icon at any tab width. */}
           {badge > 0 && (
             <View
               pointerEvents="none"
-              className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full border border-chrome bg-accent"
+              // `brand`, not `accent`. Spring Mint is what this app paints
+              // status and selection with — the live dot, the open badge — and
+              // blue is what it paints actions with. "There is something
+              // waiting behind this tab" is status; the tab itself is the
+              // action, and it is already the thing you press.
+              className="absolute -right-0.5 -top-px h-2 w-2 rounded-full bg-brand"
             />
           )}
         </View>

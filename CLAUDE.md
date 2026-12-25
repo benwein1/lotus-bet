@@ -83,7 +83,7 @@ npm start                 # Expo dev server; press "i" for iOS simulator
 npm run web               # fastest loop for design work — no Xcode needed
 npm run ios / android
 
-npm test                  # jest — 437 tests, pure logic + a theme drift check
+npm test                  # jest — 624 tests, pure logic + a theme drift check
 npm run typecheck         # tsc --noEmit
 npm run lint
 npm run theme             # regenerate global.css from theme-colors.json
@@ -144,7 +144,19 @@ src/
   components/animated.ts    NativeWind-registered Animated — import from here
   components/screen.tsx     Screen · Glass · ContentWidth
   components/skeletons.tsx  screen-shaped loading placeholders
-  components/bet-card.tsx   FeedCard (full-screen) + BetCard (compact)
+  components/bet-card.tsx   FeedCard + BetCard (compact)
+  components/live-rail.tsx  the row of faces over the feed: who has a bet running
+  components/activity-sheet.tsx  what the feed's bell opens
+  components/bet-form.tsx   the bet screen's head to head, recent form, and
+                            "these two have met before"
+  components/split-bar.tsx  the plain two-colour bar under all of them
+  components/group-cover.tsx  the drawn face of a group with no photo, as a
+                            tile and as a chip
+  components/season-header.tsx  Profile above its tabs: streak, weeks, figures
+  components/scroll-tabs.tsx  one page with tabs at the foot (Profile)
+  components/tab-pager.tsx  a short header over tabs that scroll alone (group)
+  components/pager.tsx      …and the swipe both use, split for the web
+  components/back-header.tsx  the round back button and a title, bet and settle
   components/bet-media.tsx  photo/video renderer and pager
   components/odds-bar.tsx
   components/bet-actions.tsx  the like/comment row; liking is optimistic
@@ -154,7 +166,7 @@ src/
   components/auth-shell.tsx   the frame every pre-sign-in screen sits in
   components/date-of-birth-field.tsx  three boxes, and the 16+ footnote
   components/social-auth.tsx  Continue with Apple / Google, and the divider
-  components/bet-grid.tsx     the bets you started, as a grid on Profile
+  components/bet-grid.tsx     the squares under Started and In on
   components/bet-proof.tsx    proof-of-outcome gallery on a resolved bet
   components/payment-sheet.tsx amount entry for a part payment
   components/bet-cover.tsx  the generated background a bet with no photo gets
@@ -184,7 +196,13 @@ src/
                             `notify` prints money too
   lib/format.ts             countdowns, initials, email — NOT money any more
   lib/feed-order.ts         pure: live above closed, newest first inside each
-  lib/bet-cover.ts          pure: which generated cover a bet gets, and the six
+  lib/bet-cover.ts          pure: which ground a bet gets, which face a group
+  lib/season.ts             pure: day streak and the last eight weeks
+  lib/form.ts               pure: last five, runs, and head to head
+  lib/activity.ts           pure: the bell's "Lately"
+  lib/live-people.ts        pure: who is on the rail and in what order
+  lib/group-summary.ts      pure: live counts, and when a group last cleared
+  lib/names.ts              pure: first names, longer only where two clash
   lib/database.types.ts     hand-written row types
   lib/supabase.ts           client; `isSupabaseConfigured` guard
   lib/notifications.ts      push registration + the three server announcements
@@ -194,6 +212,7 @@ src/
   lib/postgrest.ts          reading PostgREST's "column/function does not exist"
   hooks/                    use-async · use-group-realtime · use-settlement ·
                             use-reduced-motion · use-tab-bar-inset ·
+                            use-go-back (back, with a fallback) ·
                             use-bet-comments (one thread, two surfaces)
   providers/auth-provider.tsx
   providers/theme-provider.tsx   owns the colour scheme
@@ -329,7 +348,10 @@ for a headline at body size is a real step.
 
 ### Layout and shape
 
-- 4pt grid, `px-gutter` (20) at screen edges, `mb-section` (28) between blocks.
+- The five main screens (Feed, Groups, You, bet, settle-up) use 16pt gutters,
+  22 between blocks, and one container: `Panel`, a 20pt-radius card whose rows
+  are ruled with `divider`, under a small bold `SectionLabel`. Forms and
+  Settings keep the older `px-gutter` (20) and inset grouped list.
 - Radius says what kind of object something is: `rounded-4xl` (28) for feed
   cards and media, `rounded-3xl` (22) for cards, `rounded-2xl` (16) for
   controls and inset groups, `rounded-xl` (12) for small controls, `full` for
@@ -369,7 +391,9 @@ thicker: the tab bar takes a much higher blur intensity than a chip would.
 ### Design tells to keep out
 
 - **No tracked ALL-CAPS eyebrows.** `SectionTitle` is sentence case at Title 3.
-- **No middle-dot meta strings** (`A · B · C`). Write the sentence.
+- **At most one middle dot in a caption.** "Beach Gang · 40m" is a place and a
+  time and reads at a glance; `A · B · C` is a list nobody parses. Past two
+  parts, write the sentence.
 - **No near-black-as-grey.** The dark ramp is genuinely black-first.
 - **One accent, used with meaning** — blue carries every action; `positive` and
   `negative` carry direction, both on the ledger and on the two sides of a bet.
@@ -439,7 +463,15 @@ thicker: the tab bar takes a much higher blur intensity than a chip would.
    controls on the one platform the design loop runs on. Confirmations go
    through `src/lib/confirm.ts`, which falls back to `window.confirm` on web.
 
-5. **Eight-digit hex alpha is not reliable in `LinearGradient`.** A stop that
+7. **`BlurView` paints its own background over any class it is given**, so
+   `bg-chrome` on it does nothing. `Glass` lays the tint as a child instead.
+
+8. **`onMomentumScrollEnd` never fires on the web.** react-native-web accepts
+   the prop and drops it. `pager.web.tsx` decides a page has arrived from the
+   scroll going quiet; anything else that needs to know a scroll ended has to
+   do the same.
+
+9. **Eight-digit hex alpha is not reliable in `LinearGradient`.** A stop that
    doesn't truly reach zero leaves a hard horizontal seam. The feed card's
    scrim builds explicit `rgba()` — follow that.
 
@@ -471,57 +503,83 @@ only as user-chosen group avatars.
 
 ### The bet detail screen
 
-**One row of squares, not two.** There used to be a row of buttons to pick a
-side and a second row underneath listing who had picked what — two rows of the
-same N squares, same order, same colours, saying different halves of one thing.
-You picked "Yes" in the top row and then looked down to a *different* "Yes" to
-see who else had.
+**Two sides, face to face.** `VersusCard` puts one person on each side with the
+split under them, and between them how often those two have met in this group.
+You stand for your own side; otherwise it is whoever got there first. Below it
+are two buttons, "Back …", and a line saying what each would pay. That line goes
+once the bet closes, because it would promise something nobody can take.
 
-`OptionCard` is both: label, payoff preview, the avatars of everyone on that
-side, and pressing it puts you there. The roster is what makes the choice
-interesting — you are betting against the people on the other square more than
-against an outcome — so it belongs on the thing you press.
+**Past two options the versus idea does not hold**, so a bet with three or more
+keeps `OddsBar` and one `OptionCard` per option: label, payoff, and the faces
+already on it, all on the thing you press.
 
-It carries three states at once: joinable (pressable, previews the payoff),
-locked or past deadline (not pressable, still shows who is in), and resolved
-(winner outlined and badged, losers dimmed). The payoff line is hidden once the
-bet closes, because the number would be a promise nobody can take. Its
-accessibility label names who is on the side — the avatars are decorative to a
-screen reader, and without `describeRoster` the merge would lose exactly the
-information it exists to surface.
+**Who is in, and how they have been going** is the ledger read another way
+(`lib/form.ts`). No record is stored: a `wins` column would be a second copy of
+a number that can disagree with the first. The two faces on the card go last in
+the list, your own row is always there, and "not in yet" is the useful state.
+It is *this group's* form and says so, because that is all the read returns.
 
 ### The feed
 
-`app/(tabs)/index.tsx` is the centre of the app: a `FlatList` of `FeedCard`s,
-one per screenful, snapping so a flick always lands on a whole bet. There is
-no greeting and no stats block — the bet is the content. A card with media
-puts the photo or video full-bleed with everything else over a scrim; a card
-without media gives the question the space the media would have had. Sides can
-be picked straight from the card. Only the card actually on screen plays its
-video (`active` prop, driven by `onViewableItemsChanged`).
+`app/(tabs)/index.tsx` is a `FlatList` of `FeedCard`s under two fixed things: the
+mark with a bell, and `LiveRail`, a row of faces. A ring means that person has a
+bet running. Pressing one opens the bet; a face with nothing live opens the
+group. It fills the top of the screen on a day nobody posted a photo, which is
+most days.
 
-**The card is a glance, and the bet screen is the detail.** That split is the
-rule the card is built to, and it is what decides whether something belongs on
-it: group, creator, title, ground, amount, the bar, and the three actions. Not
-on it, and all still on the bet screen — the description, the word "pot", the
-"share of the N people who've picked" caption, and the headcount under each
-side. `OddsBar` carries that as a `compact` prop rather than a second
-component, since the two differ in density and nothing else.
+**A card with no photo is a flat colour with the question on it**, from
+`betGround`. The colour is a function of the bet's id, so the same bet is the
+same colour on the feed and in the Profile grid. Four of the six take white type
+and two take `markInk`; `theme.test.ts` holds the contrast of each.
 
-The one thing compact does **not** drop is the option labels. "65%  35%" with
-no names is unreadable on a bet that is locked or resolved, because the option
-buttons are gone from the card too and there is then no second copy anywhere —
-so compact sets each label beside its figure instead of above it, which costs a
-line of height rather than the meaning.
+**The card is a glance, and the bet screen is the detail.** On the card: who
+posted it and where, the state, the question, the pot, how many are in, when it
+closes, the split with each option's name on it, the buttons, and the three
+actions. The description and the roster are on the bet screen.
+
+Cards are different heights, so the list snaps to measured offsets rather than a
+fixed interval. Only the card on screen plays its video (`active`, from
+`onViewableItemsChanged`).
 
 Screens leave room for the floating tab bar with `useTabBarInset()`.
 
+### Groups
+
+Covers, two across. A group with no photo gets `groupCover(id)`: ground, shape
+and direction picked separately, thirty-two in all, and `GroupChip` draws the
+same one small wherever a group needs a face. **There is no grey placeholder any
+more**, so do not add one.
+
+Independent picks need a hash whose low bits are independent. Plain FNV's are
+not, and for a while there were four covers instead of thirty-two with nothing
+to show for it but two groups that looked alike; `bet-cover.test.ts` counts them.
+
+Under the covers are the one-on-ones as a strip and the groups that went back to
+zero this month. Balances are on the strip and on the group screen, not on the
+covers.
+
+### Profile
+
+One scroll: streak, eight weeks, three figures, what is waiting, then the tabs
+Started, In on and Ledger. All of it is derived, by `lib/season.ts` and
+`lib/attention.ts`, from rows the app already reads. **Nothing about a streak is
+stored**, so nothing can award one.
+
+A streak is days on which you posted a bet or took a side, not days you opened
+the app. The weeks are in one currency, your busiest, and the screen says so
+when you have others; there is still no rate to add them with. Pressing the bars
+or the figures opens the full record, which is where `NetChart` lives.
+
+It uses `ScrollTabs`, not `TabPager`. `TabPager` floats its header over the
+pages, so a drag that starts on the header scrolls nothing, and this header is
+most of a screen tall.
+
 ### Bets you started
 
-The Profile grid is **authorship, not participation** — what you put up, where
-"Bet history" below it answers what you have been in. That distinction is the
-whole point: a bet you created and never took a side on is still yours, and
-this is the only screen that says so.
+The Started tab is **authorship, not participation** — what you put up, where
+In on beside it answers what you have been in. That distinction is the whole
+point: a bet you created and never took a side on is still yours, and this is
+the only screen that says so.
 
 **Two kinds of tile, because half these bets have no photo.** A photo grid that
 drew only bets with media would be mostly holes, and a placeholder image would
@@ -532,13 +590,10 @@ The cover comes from `splitMedia().attachments`, never from proof — letting a
 receipt somebody added after the result become the bet's face in a grid is
 exactly the permissive mistake that function exists to prevent.
 
-A bet that is no longer running recedes, the way `OptionCard` dims a losing
-side. **How it recedes depends on what is underneath**, and both halves were
-learned by looking: over a photo only a scrim works; over a text tile a scrim
-put grey on grey and made the question unreadable. And the tile's *ground* stays
-constant either way — dropping a closed tile to `sunken` made it vanish in dark
-mode, where sunken is the page ground, so it stopped reading as a tile and
-became a hole with text floating in it.
+A bet that is over keeps its colour and gains a mark in the corner: a trophy
+once it is called, a cross if it was cancelled, a padlock while it is locked.
+Dimming was tried and made the question hard to read on every ground but a
+photo.
 
 ### Likes and comments
 
@@ -619,9 +674,10 @@ have no side) or to **call** (you created it, nothing more can be staked, no
 result). The two can never both apply, because the first is live and the second
 is closed.
 
-Four surfaces read it and none of them re-derives it: the feed's order, the
-pill on both cards, the summary row at the top of the feed, and the dot on the
-Feed tab. `attention-store.ts` is how the last one works — one integer,
+Five surfaces read it and none of them re-derives it: the feed's order, the
+pill on both cards, the feed's bell and the sheet it opens, "Keeping the week
+alive" on Profile (`waitingLines`), and the dot on the Feed tab.
+`attention-store.ts` is how the last one works — one integer,
 published by the feed, read through `useSyncExternalStore`, cleared on sign-out
 like the signed-URL cache. It is the whole of the app's global state.
 
@@ -669,9 +725,9 @@ is deliberately no query library (§10).
   is: bytes, decode time, bitmap memory, and the per-account quota.
 - **The feed list is windowed deliberately.** `initialNumToRender` defaults to
   10, so the first paint built ten full-screen cards to show one.
-  `INITIAL_CARDS` is 2 — the card plus the sliver of the next. `getItemLayout`
-  is supplied because every row is exactly `snapInterval` tall, so the list
-  never measures a cell to place the next one.
+  `INITIAL_CARDS` is 2 — the card plus the sliver of the next. There is no
+  `getItemLayout`, because a card with a photo and one without are different
+  heights; the cost is measuring the handful of cells in the window.
 - **`recyclingKey` on every recycled image.** Without it expo-image holds the
   previous bet's photo on a reused cell until the new one decodes, which is the
   flash of the wrong picture that makes a fast scroll look broken.
@@ -688,9 +744,10 @@ is deliberately no query library (§10).
 
 The floating tab bar is **icons only** — three destinations with unambiguous
 glyphs do not need captions, and the label survives where it was actually doing
-work, as the accessibility name. **No tab screen prints its own name at the top
-either**: the bar already says where you are, so Feed, Groups and You open
-straight onto their content.
+work, as the accessibility name. **No tab screen is captioned with
+its tab's name either**: the bar already says where you are. Groups opens on
+"Your groups", which is the heading of the list and shares its line with the
+button that adds one; the feed has the mark, and You has your handle.
 
 ---
 
@@ -1388,58 +1445,56 @@ causes, both now guarded in `src/hooks/use-group-realtime.ts`:
 
 ---
 
-## 8. TEMPORARY: offline demo mode
+## 8. Offline demo mode — removed
 
-`src/lib/demo.ts` is an in-memory fake of the whole backend, so the app can be
-opened and clicked through with no Supabase project, no email provider and no
-network. The way in is a small "Skip sign-in, use demo data" button on the
-sign-in screen and on the setup screen (`src/components/demo-entry.tsx`).
+`src/lib/demo.ts` was an in-memory fake of the whole backend, reached by a
+"Skip sign-in, use demo data" button and gated on `DEMO_AVAILABLE` (`__DEV__`,
+or an explicit `EXPO_PUBLIC_ENABLE_DEMO=1`). **It is deleted** — both files,
+and every `isDemoMode` guard in `src/lib/queries/`, `notifications.ts`,
+`reminders.ts`, `use-group-realtime.ts` and the auth provider.
 
-It is scaffolding, not a feature. Three properties keep it honest:
+It went because the gate had already failed once. Metro inlines
+`process.env.EXPO_PUBLIC_*` as literals and *caches* them, so an export run
+after a demo export inherited `"1"` and shipped the button — and the variable
+name was nowhere in the output, because the value was folded in rather than the
+name. Grepping the bundle found nothing; the only honest check was a human
+loading the built page and looking for the button. A gate that has failed, that
+grep cannot see, and that only a person can check is not a gate, so the code is
+gone instead.
 
-- The entry point renders only when `DEMO_AVAILABLE` — `__DEV__`, or an
-  explicit `EXPO_PUBLIC_ENABLE_DEMO=1` for testing an exported bundle.
-
-  **It reached a deployable build once, so this is not automatic.** Metro
-  inlines `process.env.EXPO_PUBLIC_*` as literals and *caches them*, so an
-  export run after any demo export inherits `"1"` and ships the "Skip sign-in"
-  button — with the variable itself nowhere in the output, because the value
-  was folded in, not the name. Grepping the bundle for the flag finds nothing;
-  grepping for the button's text always finds it, because the component is
-  imported either way. The only honest check is to load the built page and look
-  for the button. `build:web` therefore passes `--clear`, and any deploy path
-  must keep doing so.
-- Resolving a bet runs the real `computeBetPayouts`, so the demo cannot drift
-  into a second implementation of the money maths.
-- Demo media is inlined as SVG data URIs rather than fetched, so the offline
-  claim stays true.
-
-**To remove it:** delete `src/lib/demo.ts` and `src/components/demo-entry.tsx`,
-then grep for `isDemoMode`, `DemoEntry` and `DemoBadge` — every call site is a
-one-line guard.
+What that costs is §9: the screenshot loop below used demo mode to walk the app
+without a project, and it cannot any more. §9 says what is left.
 
 ---
 
 ## 9. How to verify UI work without a backend
 
-There is no committed E2E harness. This loop has found several real bugs and
-is worth rebuilding whenever doing design work:
+There is no committed E2E harness, and with demo mode gone (§8) **there is no
+longer any way to walk a signed-in screen without a real project.** Be honest
+about which half of the loop you are in:
 
-1. Export with demo mode and a placeholder project, so the sign-in screen
-   renders and the demo button is available:
+- **Pre-sign-in screens** — sign-in, sign-up, profile setup, reset-password,
+  the legal pages — still walk with nothing but a placeholder project, because
+  they render before any query runs. That is most of the auth work.
+- **Everything behind the gate** needs a real Supabase project with seeded
+  data (`supabase/seed/test_members.sql`), or a device.
+
+Either way the loop below is what has found real bugs and is worth rebuilding
+whenever doing design work:
+
+1. Export against a placeholder project, so the sign-in screen renders:
 
    ```bash
-   EXPO_PUBLIC_ENABLE_DEMO=1 \
    EXPO_PUBLIC_SUPABASE_URL=https://demo.supabase.co \
    EXPO_PUBLIC_SUPABASE_ANON_KEY=demo-anon-key \
-   npx expo export --platform web --output-dir /tmp/web-demo
+   npx expo export --platform web --output-dir /tmp/web-check
    ```
 
-   Metro caches the inlined `process.env.EXPO_PUBLIC_*` values — if a flag
+   Metro caches the inlined `process.env.EXPO_PUBLIC_*` values — if one
    doesn't take, re-export with `--clear`.
 
 2. Serve it with SPA fallback so deep links resolve:
-   `npx http-server /tmp/web-demo -p 8124 -P "http://127.0.0.1:8124?"`
+   `npx http-server /tmp/web-check -p 8124 -P "http://127.0.0.1:8124?"`
 3. Drive it with Playwright (Chromium is preinstalled under
    `/opt/pw-browsers/`; use `--no-sandbox`), with `colorScheme: 'light'` and
    `'dark'` contexts so **both schemes** get walked.
@@ -1455,7 +1510,7 @@ warnings**, so reading the console of one proves nothing about them. The
 `transform-origin` error on the animated mark printed on every `npm start` and
 on no export, which is how a mark whose petals pivoted around the wrong point
 survived several screenshot passes. A console check has to run against
-`expo start`, not against `/tmp/web-demo`.
+`expo start`, not against `/tmp/web-check`.
 
 `react-native-svg` writes `transform-origin` itself, from any of `origin`,
 `originX` and `originY` (`web/utils/prepare.js`), and React rejects the
